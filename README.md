@@ -107,11 +107,15 @@ Agar workflow dapat menyimpan perubahan profil (`sources/*.env` dan `config.env`
      - Isi `profile_name` (mis. `poco-f5-5.10`), `kernel_repo`, `kernel_branch`, `defconfig`, `gki_variant`, `lto_mode`, dan `enable_ksu`.
      - Jika `validate_repo` aktif (`true`), workflow memverifikasi akses repository/branch dan memeriksa `Makefile` untuk memastikan source adalah **Linux 5.10**.
      - Jika `set_as_default` aktif (`true`), [`config.env`](config.env) otomatis diperbarui ke profil baru ini.
+     - Jika `compile_on_github` aktif (`true`), GitHub Actions langsung menjalankan kompilasi kernel tersebut setelah profil disimpan (memakai runner `ubuntu-24.04`, pembersihan disk otomatis, progress-saving `ccache`, dan upload ZIP AnyKernel3 ke Artifacts).
      - Jika `trigger_circleci` aktif (`true`), compile CircleCI langsung dipicu setelah commit tersimpan (lewat API v2 jika `CIRCLE_TOKEN` tersedia, atau via push webhook CircleCI).
-   - **`use`**: Mengalihkan profil default aktif pada [`config.env`](config.env) ke salah satu profil yang sudah tersimpan di [`sources/`](sources/) (cukup isi `profile_name`).
+   - **`use`**: Mengalihkan profil default aktif pada [`config.env`](config.env) ke salah satu profil yang sudah tersimpan di [`sources/`](sources/) (cukup isi `profile_name`; bisa juga centang `compile_on_github: true` untuk langsung compile).
    - **`list`**: Menampilkan tabel seluruh profil source yang tersimpan pada log & ringkasan Actions.
    - **`remove`**: Menghapus profil tertentu dari [`sources/`](sources/).
-3. Saat menjalankan build di CircleCI (**Trigger Pipeline**) atau GitHub Actions (**Build Android GKI 5.10 Kernel** / **Trigger CircleCI GKI 5.10 Pipeline**), Anda juga dapat langsung mengisi parameter **`kernel_profile`** (misalnya `aosp-android13-5.10` atau `poco-f5-5.10`) tanpa harus mengubah [`config.env`](config.env).
+3. **Compile Langsung di GitHub Actions**:
+   - Anda juga dapat menjalankan kompilasi kapan saja lewat tab **Actions → Build Android GKI 5.10 Kernel → Run workflow** (opsional pilih `kernel_profile`, mis. `aosp-5.10`).
+   - Runner otomatis membersihkan paket bawaan yang tidak terpakai untuk memberi ruang disk ekstra, menyimpan progres `ccache` antar run, serta mengunggah `Image`, `Image.lz4`, `Image.gz`, `.config`, dan ZIP AnyKernel3 ke tab **Artifacts** pada halaman run tersebut.
+4. Saat menjalankan build di CircleCI (**Trigger Pipeline**) atau **Trigger CircleCI GKI 5.10 Pipeline**, Anda juga dapat langsung mengisi parameter **`kernel_profile`** (misalnya `aosp-5.10` atau `aosp-android13-5.10`) tanpa harus mengubah [`config.env`](config.env).
 
 ---
 

@@ -89,10 +89,90 @@ on:
         default: ""
         type: string
 
+  workflow_call:
+    inputs:
+      checkout_ref:
+        description: "Git ref/SHA yang di-checkout saat dipanggil dari workflow lain"
+        required: false
+        default: ""
+        type: string
+      kernel_profile:
+        description: "Nama profil source tersimpan di sources/<nama>.env"
+        required: false
+        default: ""
+        type: string
+      kernel_repo:
+        description: "URL Git kernel GKI 5.10"
+        required: false
+        default: ""
+        type: string
+      kernel_branch:
+        description: "Branch, tag, atau SHA kernel GKI 5.10"
+        required: false
+        default: ""
+        type: string
+      gki_variant:
+        description: "Varian GKI 5.10 (auto, android12-5.10, android13-5.10)"
+        required: false
+        default: "auto"
+        type: string
+      defconfig:
+        description: "Defconfig target"
+        required: false
+        default: ""
+        type: string
+      lto_mode:
+        description: "Mode Clang LTO (auto, thin, none, full, defconfig)"
+        required: false
+        default: "auto"
+        type: string
+      use_ccache:
+        description: "Aktifkan ccache"
+        required: false
+        default: true
+        type: boolean
+      clear_ccache:
+        description: "Bersihkan ccache lama"
+        required: false
+        default: false
+        type: boolean
+      build_time_limit:
+        description: "Soft-timeout compile"
+        required: false
+        default: ""
+        type: string
+      enable_ksu:
+        description: "Integrasi KernelSU (auto, none, official, next)"
+        required: false
+        default: "auto"
+        type: string
+      package_anykernel3:
+        description: "Bungkus hasil ke AnyKernel3 ZIP"
+        required: false
+        default: true
+        type: boolean
+      kernel_name:
+        description: "Nama kernel untuk AnyKernel3 & notifikasi"
+        required: false
+        default: ""
+        type: string
+      localversion:
+        description: "Suffix CONFIG_LOCALVERSION"
+        required: false
+        default: ""
+        type: string
+      clang_url:
+        description: "URL toolchain Clang kustom"
+        required: false
+        default: ""
+        type: string
+
 jobs:
   build-gki-5-10:
     name: Compile Android GKI 5.10
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     env:
       ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
       PARAM_KERNEL_PROFILE: ${{ inputs.kernel_profile }}
@@ -115,6 +195,13 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
+
+      - name: Free Disk Space on Runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/swift || true
+          df -h /
 
       - name: Resolve Config & Prepare Cache Keys
         id: meta
@@ -182,6 +269,32 @@ jobs:
       - name: Notify Telegram (Optional)
         if: always()
         run: ./scripts/notify_telegram.sh
+
+      - name: Write Build Summary
+        if: always()
+        run: |
+          {
+            echo "### 🐧 Hasil Kompilasi Android GKI 5.10"
+            if [[ -f "${ARTIFACTS_DIR}/build-info.txt" ]]; then
+              echo '```'
+              cat "${ARTIFACTS_DIR}/build-info.txt"
+              echo '```'
+            elif [[ -f "${ARTIFACTS_DIR}/build-status.env" ]]; then
+              echo '```'
+              cat "${ARTIFACTS_DIR}/build-status.env"
+              echo '```'
+            fi
+            if [[ -f "${ARTIFACTS_DIR}/ccache-stats.txt" ]]; then
+              echo "#### 📦 Statistik ccache"
+              echo '```'
+              cat "${ARTIFACTS_DIR}/ccache-stats.txt"
+              echo '```'
+            fi
+            if [[ -d "${ARTIFACTS_DIR}" ]]; then
+              echo "#### 📁 Artifacts"
+              ls -lh "${ARTIFACTS_DIR}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Build Artifacts
         if: always()

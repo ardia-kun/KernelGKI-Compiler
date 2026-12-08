@@ -91,19 +91,26 @@ on:
         required: false
         default: true
         type: boolean
+      compile_on_github:
+        description: "Langsung compile kernel di GitHub Actions setelah source disimpan/diaktifkan"
+        required: false
+        default: false
+        type: boolean
       trigger_circleci:
         description: "Langsung jalankan compile di CircleCI setelah source ditambahkan/diaktifkan"
         required: false
         default: false
         type: boolean
 
-permissions:
-  contents: write
-
 jobs:
   manage-kernel-source:
     name: Manage Kernel Source Profile
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      profile_name: ${{ steps.manage.outputs.profile_name }}
+      head_sha: ${{ steps.commit.outputs.head_sha }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -130,6 +137,7 @@ jobs:
           ./scripts/manage_kernel_source.sh "$ACTION"
 
       - name: Commit & Push Changes
+        id: commit
         if: inputs.action != 'list'
         env:
           ACTION_NAME: ${{ inputs.action }}
@@ -140,6 +148,7 @@ jobs:
         run: |
           if [[ -z "$(git status --porcelain config.env sources/)" ]]; then
             echo "Tidak ada perubahan pada config.env atau sources/. Melewati commit."
+            echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -158,6 +167,7 @@ jobs:
           git add config.env sources/
           git commit -m "$COMMIT_MSG"
           git push origin "HEAD:${GITHUB_REF_NAME}"
+          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Trigger CircleCI Pipeline via API v2
         if: inputs.trigger_circleci && inputs.action != 'list' && inputs.action != 'remove'
@@ -202,3 +212,17 @@ jobs:
       - name: Print Saved Profiles Table
         if: inputs.action != 'list'
         run: ./scripts/manage_kernel_source.sh list
+
+  compile-gki-5-10:
+    name: Compile Kernel on GitHub Actions
+    needs: manage-kernel-source
+    if: inputs.compile_on_github && inputs.action != 'list' && inputs.action != 'remove'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-gki-5.10.yml
+    with:
+      checkout_ref: ${{ needs.manage-kernel-source.outputs.head_sha }}
+      kernel_profile: ${{ needs.manage-kernel-source.outputs.profile_name }}
+      use_ccache: true
+      package_anykernel3: true
+    secrets: inherit

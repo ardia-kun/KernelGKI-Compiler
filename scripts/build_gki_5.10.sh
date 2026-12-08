@@ -132,12 +132,20 @@ if [[ -d "${REPO_ROOT}/patches" ]]; then
 fi
 
 if [[ "${ENABLE_KSU}" == "official" ]]; then
+  if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
+    log_warn "Menghapus symlink rusak drivers/kernelsu sebelum integrasi KernelSU..."
+    rm -f "${KERNEL_SRC_DIR}/drivers/kernelsu"
+  fi
   log_info "Mengintegrasikan KernelSU (official)..."
   (
     cd "${KERNEL_SRC_DIR}"
     curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -
   )
 elif [[ "${ENABLE_KSU}" == "next" ]]; then
+  if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
+    log_warn "Menghapus symlink rusak drivers/kernelsu sebelum integrasi KernelSU-Next..."
+    rm -f "${KERNEL_SRC_DIR}/drivers/kernelsu"
+  fi
   log_info "Mengintegrasikan KernelSU-Next..."
   (
     cd "${KERNEL_SRC_DIR}"
@@ -146,6 +154,12 @@ elif [[ "${ENABLE_KSU}" == "next" ]]; then
   )
 else
   log_info "KernelSU dinonaktifkan (ENABLE_KSU=none)."
+  if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
+    log_warn "Menghapus symlink rusak drivers/kernelsu beserta referensinya di drivers/Kconfig & drivers/Makefile..."
+    rm -f "${KERNEL_SRC_DIR}/drivers/kernelsu"
+    sed -i '\|drivers/kernelsu/Kconfig|d' "${KERNEL_SRC_DIR}/drivers/Kconfig" 2>/dev/null || true
+    sed -i '\|kernelsu|d' "${KERNEL_SRC_DIR}/drivers/Makefile" 2>/dev/null || true
+  fi
 fi
 
 # Hilangkan suffix '-dirty' pada versi kernel
