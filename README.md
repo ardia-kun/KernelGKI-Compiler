@@ -40,6 +40,9 @@ Workflow otomatis berbasis **CircleCI** (serta dukungan opsional **GitHub Action
 | [`scripts/build_gki_5.10.sh`](scripts/build_gki_5.10.sh) | Clone source kernel, validasi versi `5.10`, integrasi patch/KernelSU, set LTO/defconfig, dan compile dengan soft-timeout checkpoint |
 | [`scripts/package_anykernel.sh`](scripts/package_anykernel.sh) | Packaging `Image.lz4`/`Image.gz`/`Image` ke AnyKernel3 `.zip` + generate `SHA256SUMS.txt` |
 | [`scripts/notify_telegram.sh`](scripts/notify_telegram.sh) | Pengirim status build, statistik `ccache`, dan file artifact/log ke Telegram (opsional) |
+| [`scripts/manage_kernel_source.sh`](scripts/manage_kernel_source.sh) | Menambah, memvalidasi (Linux 5.10), memilih, melihat daftar, dan menghapus profil source di `sources/` |
+| [`sources/`](sources/) | Direktori penyimpanan profil source kernel (`aosp-android12-5.10.env`, `aosp-android13-5.10.env`, & profil kustom) |
+| [`.github/workflows/add-kernel-source.yml`](.github/workflows/add-kernel-source.yml) | Workflow menu **Actions** (`Add / Manage Kernel Source`) untuk menambah & mengaktifkan source kernel langsung dari UI GitHub |
 | [`.github/workflows/build-gki-5.10.yml`](.github/workflows/build-gki-5.10.yml) | Workflow manual GitHub Actions (`workflow_dispatch`) menggunakan script yang sama |
 | [`.github/workflows/trigger-circleci.yml`](.github/workflows/trigger-circleci.yml) | Workflow manual GitHub Actions untuk memicu CircleCI pipeline langsung lewat API v2 |
 
@@ -83,7 +86,32 @@ Anda bisa menjalankan compile dengan 3 cara:
    - Edit nilai default di [`config.env`](config.env), commit, lalu `git push origin main`.
    - CircleCI otomatis menjalankan pipeline dengan nilai terbaru dari `config.env`.
 3. **Lewat Tab GitHub Actions**:
+   - Jalankan workflow **Add / Manage Kernel Source** untuk menyimpan & mengaktifkan source kernel baru ke repo.
    - Jalankan workflow **Trigger CircleCI GKI 5.10 Pipeline** untuk memicu CircleCI dari GitHub UI, atau jalankan **Build Android GKI 5.10 Kernel** jika ingin build langsung di runner GitHub Actions.
+
+---
+
+## Menambah & Mengelola Source Kernel lewat Menu Actions (`Add / Manage Kernel Source`)
+
+Anda dapat menambahkan, mengganti, melihat, atau menghapus profil source kernel langsung dari tab **Actions** GitHub tanpa perlu mengedit file secara manual lewat [`.github/workflows/add-kernel-source.yml`](.github/workflows/add-kernel-source.yml).
+
+### Prasyarat Izin GitHub Actions (Sekali Saja)
+Agar workflow dapat menyimpan perubahan profil (`sources/*.env` dan `config.env`) ke repository Anda:
+1. Buka repository di GitHub → **Settings** → **Actions** → **General**.
+2. Pada bagian **Workflow permissions**, pastikan opsi **Read and write permissions** aktif, lalu klik **Save**.
+
+### Cara Penggunaan di Menu Actions
+1. Buka tab **Actions** di GitHub → pilih workflow **Add / Manage Kernel Source** → klik **Run workflow**.
+2. Pilih `action`:
+   - **`add`**: Menambah atau memperbarui profil source baru (`sources/<profile_name>.env`).
+     - Isi `profile_name` (mis. `poco-f5-5.10`), `kernel_repo`, `kernel_branch`, `defconfig`, `gki_variant`, `lto_mode`, dan `enable_ksu`.
+     - Jika `validate_repo` aktif (`true`), workflow memverifikasi akses repository/branch dan memeriksa `Makefile` untuk memastikan source adalah **Linux 5.10**.
+     - Jika `set_as_default` aktif (`true`), [`config.env`](config.env) otomatis diperbarui ke profil baru ini.
+     - Jika `trigger_circleci` aktif (`true`), compile CircleCI langsung dipicu setelah commit tersimpan (lewat API v2 jika `CIRCLE_TOKEN` tersedia, atau via push webhook CircleCI).
+   - **`use`**: Mengalihkan profil default aktif pada [`config.env`](config.env) ke salah satu profil yang sudah tersimpan di [`sources/`](sources/) (cukup isi `profile_name`).
+   - **`list`**: Menampilkan tabel seluruh profil source yang tersimpan pada log & ringkasan Actions.
+   - **`remove`**: Menghapus profil tertentu dari [`sources/`](sources/).
+3. Saat menjalankan build di CircleCI (**Trigger Pipeline**) atau GitHub Actions (**Build Android GKI 5.10 Kernel** / **Trigger CircleCI GKI 5.10 Pipeline**), Anda juga dapat langsung mengisi parameter **`kernel_profile`** (misalnya `aosp-android13-5.10` atau `poco-f5-5.10`) tanpa harus mengubah [`config.env`](config.env).
 
 ---
 
@@ -117,14 +145,16 @@ Cache di CircleCI bersifat **immutable** (*write-once per key*): jika cache key 
 
 Prioritas konfigurasi dari tertinggi ke terendah:
 1. **CircleCI Pipeline Parameters / GitHub Actions Inputs** (`PARAM_*`)
-2. **Environment Variables** (CircleCI Project Env Vars / shell exports)
-3. **Nilai default di [`config.env`](config.env)**
+2. **Profil Source Kernel eksplisit (`kernel_profile` → `sources/<nama>.env`)**
+3. **Environment Variables** (CircleCI Project Env Vars / shell exports)
+4. **Nilai default di [`config.env`](config.env)**
 
 ### Parameter Pipeline CircleCI ([`.circleci/config.yml`](.circleci/config.yml))
 
 | Parameter | Tipe | Default | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `kernel_repo` | `string` | `""` | URL Git repository kernel GKI 5.10 (kosong = pakai `config.env` / env var) |
+| `kernel_profile` | `string` | `""` | Nama profil di `sources/<nama>.env` (kosong = pakai `config.env` / env var) |
+| `kernel_repo` | `string` | `""` | URL Git repository kernel GKI 5.10 (kosong = pakai profil / `config.env`) |
 | `kernel_branch` | `string` | `""` | Branch, tag, atau commit SHA kernel target |
 | `gki_variant` | `enum` | `auto` | `auto`, `android12-5.10` (`clang-r416183b`), `android13-5.10` (`clang-r450784e`) |
 | `defconfig` | `string` | `""` | Defconfig target (kosong = `gki_defconfig`) |

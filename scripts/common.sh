@@ -49,11 +49,66 @@ normalize_bool() {
   esac
 }
 
-# --- Configuration Resolution (PARAM_* > Environment Variables > config.env) ---
+# --- Configuration Resolution (PARAM_* > Profile > Env Vars > config.env) ---
 load_config() {
+  # Snapshot environment variables before sourcing config.env defaults
+  local _env_kernel_profile="${KERNEL_PROFILE:-}"
+  local _env_kernel_repo="${KERNEL_REPO:-}"
+  local _env_kernel_branch="${KERNEL_BRANCH:-}"
+  local _env_gki_variant="${GKI_VARIANT:-}"
+  local _env_defconfig="${DEFCONFIG:-}"
+  local _env_kernel_name="${KERNEL_NAME:-}"
+  local _env_localversion="${LOCALVERSION:-}"
+  local _env_lto_mode="${LTO_MODE:-}"
+  local _env_enable_ksu="${ENABLE_KSU:-}"
+  local _env_clang_url="${CLANG_URL:-}"
+  local _env_extra_configs="${EXTRA_CONFIGS:-}"
+
   if [[ -f "${REPO_ROOT}/config.env" ]]; then
     # shellcheck disable=SC1091
     source "${REPO_ROOT}/config.env"
+  fi
+
+  # Load explicit profile if requested via PARAM_KERNEL_PROFILE or env KERNEL_PROFILE
+  local requested_profile=""
+  local profile_from_param="false"
+  if [[ -n "${PARAM_KERNEL_PROFILE:-}" ]]; then
+    requested_profile="${PARAM_KERNEL_PROFILE}"
+    profile_from_param="true"
+  elif [[ -n "${_env_kernel_profile}" ]]; then
+    requested_profile="${_env_kernel_profile}"
+  fi
+
+  if [[ -n "${requested_profile}" ]]; then
+    requested_profile="${requested_profile%.env}"
+    if [[ ! "${requested_profile}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]]; then
+      die "Nama kernel_profile tidak valid: '${requested_profile}'. Hanya huruf, angka, '.', '_', '-' yang diizinkan."
+    fi
+    local profile_file="${REPO_ROOT}/sources/${requested_profile}.env"
+    if [[ ! -f "${profile_file}" ]]; then
+      local avail=""
+      if [[ -d "${REPO_ROOT}/sources" ]]; then
+        avail="$(find "${REPO_ROOT}/sources" -maxdepth 1 -type f -name '*.env' -printf '%f\n' 2>/dev/null | sed 's/\.env$//' | sort | paste -sd ', ' - || true)"
+      fi
+      die "Profile kernel '${requested_profile}' tidak ditemukan di ${profile_file}. Tersedia: ${avail:-<kosong>}"
+    fi
+    # shellcheck disable=SC1090
+    source "${profile_file}"
+    KERNEL_PROFILE="${requested_profile}"
+
+    # If profile came from env var (not PARAM_KERNEL_PROFILE), preserve explicit env overrides
+    if [[ "${profile_from_param}" != "true" ]]; then
+      [[ -n "${_env_kernel_repo}" ]] && KERNEL_REPO="${_env_kernel_repo}"
+      [[ -n "${_env_kernel_branch}" ]] && KERNEL_BRANCH="${_env_kernel_branch}"
+      [[ -n "${_env_gki_variant}" ]] && GKI_VARIANT="${_env_gki_variant}"
+      [[ -n "${_env_defconfig}" ]] && DEFCONFIG="${_env_defconfig}"
+      [[ -n "${_env_kernel_name}" ]] && KERNEL_NAME="${_env_kernel_name}"
+      [[ -n "${_env_localversion}" ]] && LOCALVERSION="${_env_localversion}"
+      [[ -n "${_env_lto_mode}" ]] && LTO_MODE="${_env_lto_mode}"
+      [[ -n "${_env_enable_ksu}" ]] && ENABLE_KSU="${_env_enable_ksu}"
+      [[ -n "${_env_clang_url}" ]] && CLANG_URL="${_env_clang_url}"
+      [[ -n "${_env_extra_configs}" ]] && EXTRA_CONFIGS="${_env_extra_configs}"
+    fi
   fi
 
   # 1) String pipeline parameters (override only when non-empty)
@@ -154,7 +209,7 @@ load_config() {
   fi
 
   export \
-    KERNEL_REPO KERNEL_BRANCH GKI_VARIANT DEFCONFIG \
+    KERNEL_PROFILE KERNEL_REPO KERNEL_BRANCH GKI_VARIANT DEFCONFIG \
     KERNEL_NAME LOCALVERSION LTO_MODE ENABLE_KSU EXTRA_CONFIGS \
     KBUILD_BUILD_USER KBUILD_BUILD_HOST KBUILD_BUILD_TIMESTAMP \
     CLANG_URL CLANG_VERSION CLANG_DEFAULT_VERSION \
@@ -185,7 +240,7 @@ init_cache_markers() {
 
 export_ci_env() {
   local vars=(
-    KERNEL_REPO KERNEL_BRANCH GKI_VARIANT DEFCONFIG
+    KERNEL_PROFILE KERNEL_REPO KERNEL_BRANCH GKI_VARIANT DEFCONFIG
     KERNEL_NAME LOCALVERSION LTO_MODE ENABLE_KSU EXTRA_CONFIGS
     KBUILD_BUILD_USER KBUILD_BUILD_HOST KBUILD_BUILD_TIMESTAMP
     CLANG_URL CLANG_VERSION CLANG_DEFAULT_VERSION
@@ -207,6 +262,7 @@ export_ci_env() {
 
 print_config_summary() {
   log_section "Ringkasan Konfigurasi Kernel GKI 5.10"
+  log_info "KERNEL_PROFILE   : ${KERNEL_PROFILE:-<default>}"
   log_info "KERNEL_REPO      : ${KERNEL_REPO}"
   log_info "KERNEL_BRANCH    : ${KERNEL_BRANCH}"
   log_info "GKI_VARIANT      : ${GKI_VARIANT}"

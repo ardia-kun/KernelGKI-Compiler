@@ -8,6 +8,11 @@ on:
         required: true
         default: "main"
         type: string
+      kernel_profile:
+        description: "Nama profil source di sources/<nama>.env (kosong = config.env)"
+        required: false
+        default: ""
+        type: string
       kernel_repo:
         description: "URL Git kernel GKI 5.10 (kosong = config.env)"
         required: false
@@ -94,6 +99,7 @@ jobs:
         env:
           CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
           TARGET_BRANCH: ${{ inputs.branch }}
+          P_KERNEL_PROFILE: ${{ inputs.kernel_profile }}
           P_KERNEL_REPO: ${{ inputs.kernel_repo }}
           P_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
           P_GKI_VARIANT: ${{ inputs.gki_variant }}
@@ -107,6 +113,7 @@ jobs:
         run: |
           payload="$(jq -n \
             --arg branch "$TARGET_BRANCH" \
+            --arg kernel_profile "$P_KERNEL_PROFILE" \
             --arg kernel_repo "$P_KERNEL_REPO" \
             --arg kernel_branch "$P_KERNEL_BRANCH" \
             --arg gki_variant "$P_GKI_VARIANT" \
@@ -120,6 +127,7 @@ jobs:
             '{
               branch: $branch,
               parameters: {
+                kernel_profile: $kernel_profile,
                 kernel_repo: $kernel_repo,
                 kernel_branch: $kernel_branch,
                 gki_variant: $gki_variant,

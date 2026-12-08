@@ -1,0 +1,199 @@
+name: Add / Manage Kernel Source
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Aksi yang dijalankan pada profil source kernel"
+        required: true
+        default: "add"
+        type: choice
+        options:
+          - add
+          - use
+          - remove
+          - list
+      profile_name:
+        description: "Nama profil (contoh: aosp-5.10, redmi-gki; wajib untuk add/use/remove)"
+        required: false
+        default: ""
+        type: string
+      kernel_repo:
+        description: "URL Git repository kernel GKI 5.10 (wajib untuk aksi add)"
+        required: false
+        default: ""
+        type: string
+      kernel_branch:
+        description: "Branch, tag, atau commit SHA kernel (wajib untuk aksi add)"
+        required: false
+        default: ""
+        type: string
+      defconfig:
+        description: "Defconfig target (default: gki_defconfig)"
+        required: false
+        default: "gki_defconfig"
+        type: string
+      gki_variant:
+        description: "Varian GKI 5.10 (menentukan AOSP Clang)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - android12-5.10
+          - android13-5.10
+      lto_mode:
+        description: "Mode Clang LTO untuk profil ini"
+        required: false
+        default: "thin"
+        type: choice
+        options:
+          - thin
+          - none
+          - full
+          - defconfig
+      enable_ksu:
+        description: "Integrasi KernelSU untuk profil ini"
+        required: false
+        default: "none"
+        type: choice
+        options:
+          - none
+          - official
+          - next
+      kernel_name:
+        description: "Nama branding kernel (kosong = otomatis)"
+        required: false
+        default: ""
+        type: string
+      localversion:
+        description: "Suffix CONFIG_LOCALVERSION (kosong = otomatis)"
+        required: false
+        default: ""
+        type: string
+      clang_url:
+        description: "URL toolchain Clang kustom (kosong = AOSP Clang otomatis)"
+        required: false
+        default: ""
+        type: string
+      extra_configs:
+        description: "Opsi Kconfig tambahan (contoh: CONFIG_KPROBES=y CONFIG_OVERLAY_FS=y)"
+        required: false
+        default: ""
+        type: string
+      set_as_default:
+        description: "Jadikan profil ini sebagai source default di config.env"
+        required: false
+        default: true
+        type: boolean
+      validate_repo:
+        description: "Validasi akses repo & versi kernel Linux 5.10 sebelum menyimpan"
+        required: false
+        default: true
+        type: boolean
+      trigger_circleci:
+        description: "Langsung jalankan compile di CircleCI setelah source ditambahkan/diaktifkan"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  manage-kernel-source:
+    name: Manage Kernel Source Profile
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run manage_kernel_source.sh
+        id: manage
+        env:
+          ACTION: ${{ inputs.action }}
+          PROFILE_NAME: ${{ inputs.profile_name }}
+          KERNEL_REPO: ${{ inputs.kernel_repo }}
+          KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+          DEFCONFIG: ${{ inputs.defconfig }}
+          GKI_VARIANT: ${{ inputs.gki_variant }}
+          LTO_MODE: ${{ inputs.lto_mode }}
+          ENABLE_KSU: ${{ inputs.enable_ksu }}
+          KERNEL_NAME: ${{ inputs.kernel_name }}
+          LOCALVERSION: ${{ inputs.localversion }}
+          CLANG_URL: ${{ inputs.clang_url }}
+          EXTRA_CONFIGS: ${{ inputs.extra_configs }}
+          SET_AS_DEFAULT: ${{ inputs.set_as_default }}
+          VALIDATE_REPO: ${{ inputs.validate_repo }}
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/manage_kernel_source.sh "$ACTION"
+
+      - name: Commit & Push Changes
+        if: inputs.action != 'list'
+        env:
+          ACTION_NAME: ${{ inputs.action }}
+          PROFILE_NAME: ${{ steps.manage.outputs.profile_name }}
+          TRIGGER_CIRCLECI: ${{ inputs.trigger_circleci }}
+          SET_AS_DEFAULT: ${{ inputs.set_as_default }}
+          HAS_CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN != '' }}
+        run: |
+          if [[ -z "$(git status --porcelain config.env sources/)" ]]; then
+            echo "Tidak ada perubahan pada config.env atau sources/. Melewati commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [[ "$TRIGGER_CIRCLECI" == "true" && "$ACTION_NAME" != "remove" && "$HAS_CIRCLE_TOKEN" != "true" ]]; then
+            if [[ "$SET_AS_DEFAULT" != "true" ]]; then
+              echo "::warning::CIRCLE_TOKEN belum diset dan set_as_default=false; CircleCI push webhook akan membuild profil default pada config.env."
+            fi
+            COMMIT_MSG="chore(source): ${ACTION_NAME} kernel source '${PROFILE_NAME}'"
+          else
+            COMMIT_MSG="chore(source): ${ACTION_NAME} kernel source '${PROFILE_NAME}' [skip ci]"
+          fi
+
+          git add config.env sources/
+          git commit -m "$COMMIT_MSG"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Trigger CircleCI Pipeline via API v2
+        if: inputs.trigger_circleci && inputs.action != 'list' && inputs.action != 'remove' && secrets.CIRCLE_TOKEN != ''
+        env:
+          CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
+          PROFILE_NAME: ${{ steps.manage.outputs.profile_name }}
+        run: |
+          payload="$(jq -n \
+            --arg branch "$GITHUB_REF_NAME" \
+            --arg kernel_profile "$PROFILE_NAME" \
+            '{
+              branch: $branch,
+              parameters: {
+                kernel_profile: $kernel_profile
+              }
+            }')"
+
+          resp_file="/tmp/circleci-source-trigger.json"
+          http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+            -X POST "https://circleci.com/api/v2/project/gh/${GITHUB_REPOSITORY}/pipeline" \
+            -H "Circle-Token: ${CIRCLE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload")"
+
+          cat "$resp_file"
+          echo ""
+
+          if [[ "$http_code" -lt 200 || "$http_code" -ge 300 ]]; then
+            echo "::error::Gagal memicu CircleCI pipeline (HTTP ${http_code})."
+            exit 1
+          fi
+
+          pipeline_num="$(jq -r '.number // empty' "$resp_file")"
+          echo "CircleCI Pipeline dipicu untuk profil '${PROFILE_NAME}'! Number: #${pipeline_num}"
+          echo "Pantau di: https://app.circleci.com/pipelines/github/${GITHUB_REPOSITORY}"
+
+      - name: Print Saved Profiles Table
+        if: inputs.action != 'list'
+        run: ./scripts/manage_kernel_source.sh list

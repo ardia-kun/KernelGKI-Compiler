@@ -3,6 +3,11 @@ name: Build Android GKI 5.10 Kernel
 on:
   workflow_dispatch:
     inputs:
+      kernel_profile:
+        description: "Nama profil source tersimpan di sources/<nama>.env (opsional)"
+        required: false
+        default: ""
+        type: string
       kernel_repo:
         description: "URL Git kernel GKI 5.10 (kosong = gunakan config.env)"
         required: false
@@ -93,6 +98,7 @@ jobs:
       TOOLCHAIN_DIR: ${{ runner.temp }}/gki-clang
       WORK_DIR: ${{ runner.temp }}/gki-work
       ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+      PARAM_KERNEL_PROFILE: ${{ inputs.kernel_profile }}
       PARAM_KERNEL_REPO: ${{ inputs.kernel_repo }}
       PARAM_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
       PARAM_GKI_VARIANT: ${{ inputs.gki_variant }}

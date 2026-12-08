@@ -1,6 +1,10 @@
 version: 2.1
 
 parameters:
+  kernel_profile:
+    type: string
+    default: ""
+    description: "Nama profil source di sources/<nama>.env (kosong = gunakan config.env / env var)"
   kernel_repo:
     type: string
     default: ""
@@ -77,6 +81,7 @@ jobs:
       TOOLCHAIN_DIR: /home/circleci/toolchains/clang
       WORK_DIR: /home/circleci/work
       ARTIFACTS_DIR: /home/circleci/project/artifacts
+      PARAM_KERNEL_PROFILE: << pipeline.parameters.kernel_profile >>
       PARAM_KERNEL_REPO: << pipeline.parameters.kernel_repo >>
       PARAM_KERNEL_BRANCH: << pipeline.parameters.kernel_branch >>
       PARAM_GKI_VARIANT: << pipeline.parameters.gki_variant >>
