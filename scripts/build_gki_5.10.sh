@@ -131,27 +131,50 @@ if [[ -d "${REPO_ROOT}/patches" ]]; then
   fi
 fi
 
-if [[ "${ENABLE_KSU}" == "official" ]]; then
+KSU_MANUAL_HOOK_MODE="none"
+if grep -qE 'ksu_handle_execve_ksud|ksu_handle_sys_read' \
+  "${KERNEL_SRC_DIR}/fs/exec.c" "${KERNEL_SRC_DIR}/fs/read_write.c" 2>/dev/null; then
+  KSU_MANUAL_HOOK_MODE="manual-v1.4"
+elif grep -qE 'ksu_execveat_hook|ksu_vfs_read_hook|ksu_handle_faccessat|ksu_handle_stat' \
+  "${KERNEL_SRC_DIR}/fs/exec.c" "${KERNEL_SRC_DIR}/fs/read_write.c" \
+  "${KERNEL_SRC_DIR}/fs/open.c" "${KERNEL_SRC_DIR}/fs/stat.c" 2>/dev/null; then
+  KSU_MANUAL_HOOK_MODE="manual-legacy"
+fi
+KSU_INTEGRATED_VARIANT="${ENABLE_KSU}"
+
+if [[ "${ENABLE_KSU}" == "official" || "${ENABLE_KSU}" == "next" ]]; then
+  rm -rf "${KERNEL_SRC_DIR}/KernelSU" "${KERNEL_SRC_DIR}/KernelSU-Next"
   if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
     log_warn "Menghapus symlink rusak drivers/kernelsu sebelum integrasi KernelSU..."
     rm -f "${KERNEL_SRC_DIR}/drivers/kernelsu"
   fi
-  log_info "Mengintegrasikan KernelSU (official)..."
-  (
-    cd "${KERNEL_SRC_DIR}"
-    curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -
-  )
-elif [[ "${ENABLE_KSU}" == "next" ]]; then
-  if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
-    log_warn "Menghapus symlink rusak drivers/kernelsu sebelum integrasi KernelSU-Next..."
-    rm -f "${KERNEL_SRC_DIR}/drivers/kernelsu"
+
+  if [[ "${KSU_MANUAL_HOOK_MODE}" != "none" ]]; then
+    log_warn "Manual hook KernelSU terdeteksi pada source kernel (${KSU_MANUAL_HOOK_MODE}), yang tidak kompatibel dengan KernelSU v3.x (tiann/KernelSU@main atau KernelSU-Next@dev)."
+    log_info "Menggunakan KernelSU-Next tag v1.1.1 secara otomatis (mendukung penuh simbol manual hook & CONFIG_KSU_KPROBES_HOOK=n)..."
+    (
+      cd "${KERNEL_SRC_DIR}"
+      curl -fLSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh" | bash -s v1.1.1
+    )
+    KSU_INTEGRATED_VARIANT="next-v1.1.1 (${KSU_MANUAL_HOOK_MODE})"
+  elif [[ "${ENABLE_KSU}" == "official" ]]; then
+    log_info "Mengintegrasikan KernelSU (official)..."
+    (
+      cd "${KERNEL_SRC_DIR}"
+      curl -fLSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -
+    )
+  else
+    log_info "Mengintegrasikan KernelSU-Next (dev)..."
+    (
+      cd "${KERNEL_SRC_DIR}"
+      curl -fLSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh" | bash -s dev
+    )
   fi
-  log_info "Mengintegrasikan KernelSU-Next..."
-  (
-    cd "${KERNEL_SRC_DIR}"
-    curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s next \
-      || curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/main/kernel/setup.sh" | bash -
-  )
+
+  if [[ ! -f "${KERNEL_SRC_DIR}/drivers/kernelsu/Kconfig" ]] || \
+     [[ ! -f "${KERNEL_SRC_DIR}/drivers/kernelsu/Makefile" && ! -f "${KERNEL_SRC_DIR}/drivers/kernelsu/Kbuild" ]]; then
+    die "Integrasi KernelSU (${KSU_INTEGRATED_VARIANT}) gagal: drivers/kernelsu/Kconfig atau Makefile/Kbuild tidak ditemukan."
+  fi
 else
   log_info "KernelSU dinonaktifkan (ENABLE_KSU=none)."
   if [[ -L "${KERNEL_SRC_DIR}/drivers/kernelsu" && ! -e "${KERNEL_SRC_DIR}/drivers/kernelsu" ]]; then
@@ -230,6 +253,13 @@ if [[ -x "${CFG_TOOL}" ]]; then
   if [[ "${ENABLE_KSU}" != "none" ]]; then
     log_info "Mengaktifkan opsi Kconfig wajib untuk KernelSU..."
     "${CFG_TOOL}" --file "${CFG_FILE}" -e KSU -e KPROBES -e HAVE_KPROBES -e KPROBE_EVENTS -e OVERLAY_FS
+    if [[ "${KSU_MANUAL_HOOK_MODE}" != "none" ]]; then
+      log_info "Manual hook KernelSU terdeteksi (${KSU_MANUAL_HOOK_MODE}): menonaktifkan CONFIG_KSU_KPROBES_HOOK agar simbol manual hook terkompilasi."
+      "${CFG_TOOL}" --file "${CFG_FILE}" -d KSU_KPROBES_HOOK
+    fi
+  else
+    log_info "Menonaktifkan CONFIG_KSU pada .config..."
+    "${CFG_TOOL}" --file "${CFG_FILE}" -d KSU
   fi
 
   if [[ -n "${LOCALVERSION:-}" ]]; then
@@ -350,7 +380,7 @@ Kernel Repo    : ${KERNEL_REPO}
 Kernel Branch  : ${KERNEL_BRANCH}
 Defconfig      : ${DEFCONFIG}
 LTO Mode       : ${LTO_MODE}
-KernelSU       : ${ENABLE_KSU}
+KernelSU       : ${KSU_INTEGRATED_VARIANT}
 Clang Version  : ${CLANG_VERSION}
 Built By       : ${KBUILD_BUILD_USER}@${KBUILD_BUILD_HOST}
 Build Date UTC : $(date -u +"%Y-%m-%d %H:%M:%S UTC")
