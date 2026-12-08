@@ -1,0 +1,181 @@
+name: Build Android GKI 5.10 Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_repo:
+        description: "URL Git kernel GKI 5.10 (kosong = gunakan config.env)"
+        required: false
+        default: ""
+        type: string
+      kernel_branch:
+        description: "Branch, tag, atau SHA kernel GKI 5.10 (kosong = gunakan config.env)"
+        required: false
+        default: ""
+        type: string
+      gki_variant:
+        description: "Varian GKI 5.10 (menentukan AOSP Clang)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - android12-5.10
+          - android13-5.10
+      defconfig:
+        description: "Defconfig target (kosong = gki_defconfig)"
+        required: false
+        default: ""
+        type: string
+      lto_mode:
+        description: "Mode Clang LTO"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - thin
+          - none
+          - full
+          - defconfig
+      use_ccache:
+        description: "Aktifkan ccache untuk menyimpan progres build"
+        required: false
+        default: true
+        type: boolean
+      clear_ccache:
+        description: "Bersihkan ccache lama sebelum kompilasi"
+        required: false
+        default: false
+        type: boolean
+      build_time_limit:
+        description: "Soft-timeout compile (mis. 45m; 0 = nonaktif)"
+        required: false
+        default: ""
+        type: string
+      enable_ksu:
+        description: "Integrasi opsional KernelSU"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - none
+          - official
+          - next
+      package_anykernel3:
+        description: "Bungkus hasil ke AnyKernel3 ZIP"
+        required: false
+        default: true
+        type: boolean
+      kernel_name:
+        description: "Nama kernel untuk AnyKernel3 & notifikasi"
+        required: false
+        default: ""
+        type: string
+      localversion:
+        description: "Suffix CONFIG_LOCALVERSION kustom"
+        required: false
+        default: ""
+        type: string
+      clang_url:
+        description: "URL toolchain Clang kustom (opsional)"
+        required: false
+        default: ""
+        type: string
+
+jobs:
+  build-gki-5-10:
+    name: Compile Android GKI 5.10
+    runs-on: ubuntu-22.04
+    env:
+      CCACHE_DIR: ${{ runner.temp }}/gki-ccache
+      TOOLCHAIN_DIR: ${{ runner.temp }}/gki-clang
+      WORK_DIR: ${{ runner.temp }}/gki-work
+      ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+      PARAM_KERNEL_REPO: ${{ inputs.kernel_repo }}
+      PARAM_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+      PARAM_GKI_VARIANT: ${{ inputs.gki_variant }}
+      PARAM_DEFCONFIG: ${{ inputs.defconfig }}
+      PARAM_LTO_MODE: ${{ inputs.lto_mode }}
+      PARAM_USE_CCACHE: ${{ inputs.use_ccache }}
+      PARAM_CLEAR_CCACHE: ${{ inputs.clear_ccache }}
+      PARAM_BUILD_TIME_LIMIT: ${{ inputs.build_time_limit }}
+      PARAM_ENABLE_KSU: ${{ inputs.enable_ksu }}
+      PARAM_PACKAGE_ANYKERNEL3: ${{ inputs.package_anykernel3 }}
+      PARAM_KERNEL_NAME: ${{ inputs.kernel_name }}
+      PARAM_LOCALVERSION: ${{ inputs.localversion }}
+      PARAM_CLANG_URL: ${{ inputs.clang_url }}
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Resolve Config & Prepare Cache Keys
+        id: meta
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/common.sh --init-ci
+          echo "toolchain_key=$(sha256sum /tmp/.toolchain-key | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+          echo "ccache_scope=$(sha256sum /tmp/.ccache-scope | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Toolchain Cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/gki-clang
+          key: gki-5.10-toolchain-${{ runner.os }}-${{ steps.meta.outputs.toolchain_key }}
+
+      - name: Restore ccache Progress Cache
+        if: inputs.use_ccache && !inputs.clear_ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/gki-ccache
+          key: gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-${{ github.ref_name }}-
+          restore-keys: |
+            gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-
+            gki-5.10-ccache-
+
+      - name: Install Dependencies
+        run: ./scripts/setup_env.sh
+
+      - name: Setup AOSP Clang Toolchain
+        run: ./scripts/setup_toolchain.sh
+
+      - name: Initialize ccache
+        if: inputs.use_ccache
+        run: ./scripts/setup_ccache.sh init
+
+      - name: Compile Kernel GKI 5.10
+        run: ./scripts/build_gki_5.10.sh
+
+      - name: Package AnyKernel3 ZIP
+        if: inputs.package_anykernel3
+        run: ./scripts/package_anykernel.sh
+
+      - name: Checkpoint ccache Progress
+        id: ccache_ckpt
+        if: always() && inputs.use_ccache
+        run: |
+          ./scripts/setup_ccache.sh checkpoint
+          echo "rev=$(cat /tmp/.ccache-progress-rev)" >> "$GITHUB_OUTPUT"
+
+      - name: Save ccache Progress Cache
+        if: always() && inputs.use_ccache && steps.ccache_ckpt.outputs.rev != 'initial'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/gki-ccache
+          key: gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-${{ github.ref_name }}-${{ steps.ccache_ckpt.outputs.rev }}
+
+      - name: Notify Telegram (Optional)
+        if: always()
+        run: ./scripts/notify_telegram.sh
+
+      - name: Upload Build Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gki-5.10-artifacts-${{ github.run_number }}
+          path: ${{ github.workspace }}/artifacts
+          retention-days: 14

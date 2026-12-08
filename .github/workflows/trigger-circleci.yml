@@ -1,0 +1,154 @@
+name: Trigger CircleCI GKI 5.10 Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch repository yang dijalankan di CircleCI"
+        required: true
+        default: "main"
+        type: string
+      kernel_repo:
+        description: "URL Git kernel GKI 5.10 (kosong = config.env)"
+        required: false
+        default: ""
+        type: string
+      kernel_branch:
+        description: "Branch/tag/SHA kernel (kosong = config.env)"
+        required: false
+        default: ""
+        type: string
+      gki_variant:
+        description: "Varian GKI 5.10"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - android12-5.10
+          - android13-5.10
+      defconfig:
+        description: "Defconfig target (kosong = gki_defconfig)"
+        required: false
+        default: ""
+        type: string
+      lto_mode:
+        description: "Mode Clang LTO"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - thin
+          - none
+          - full
+          - defconfig
+      use_ccache:
+        description: "Aktifkan ccache"
+        required: false
+        default: true
+        type: boolean
+      clear_ccache:
+        description: "Bersihkan ccache lama"
+        required: false
+        default: false
+        type: boolean
+      enable_ksu:
+        description: "Integrasi KernelSU"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - none
+          - official
+          - next
+      package_anykernel3:
+        description: "Bungkus ke AnyKernel3 ZIP"
+        required: false
+        default: true
+        type: boolean
+      resource_class:
+        description: "Resource class CircleCI"
+        required: false
+        default: "large"
+        type: choice
+        options:
+          - large
+          - medium+
+          - medium
+
+jobs:
+  trigger-circleci:
+    name: Trigger CircleCI Pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate CircleCI Token
+        run: |
+          if [[ -z "${{ secrets.CIRCLE_TOKEN }}" ]]; then
+            echo "::error::Secret CIRCLE_TOKEN belum ditambahkan di Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Trigger CircleCI Pipeline via API v2
+        env:
+          CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
+          TARGET_BRANCH: ${{ inputs.branch }}
+          P_KERNEL_REPO: ${{ inputs.kernel_repo }}
+          P_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+          P_GKI_VARIANT: ${{ inputs.gki_variant }}
+          P_DEFCONFIG: ${{ inputs.defconfig }}
+          P_LTO_MODE: ${{ inputs.lto_mode }}
+          P_USE_CCACHE: ${{ inputs.use_ccache }}
+          P_CLEAR_CCACHE: ${{ inputs.clear_ccache }}
+          P_ENABLE_KSU: ${{ inputs.enable_ksu }}
+          P_PACKAGE_ANYKERNEL3: ${{ inputs.package_anykernel3 }}
+          P_RESOURCE_CLASS: ${{ inputs.resource_class }}
+        run: |
+          payload="$(jq -n \
+            --arg branch "$TARGET_BRANCH" \
+            --arg kernel_repo "$P_KERNEL_REPO" \
+            --arg kernel_branch "$P_KERNEL_BRANCH" \
+            --arg gki_variant "$P_GKI_VARIANT" \
+            --arg defconfig "$P_DEFCONFIG" \
+            --arg lto_mode "$P_LTO_MODE" \
+            --argjson use_ccache "$P_USE_CCACHE" \
+            --argjson clear_ccache "$P_CLEAR_CCACHE" \
+            --arg enable_ksu "$P_ENABLE_KSU" \
+            --argjson package_anykernel3 "$P_PACKAGE_ANYKERNEL3" \
+            --arg resource_class "$P_RESOURCE_CLASS" \
+            '{
+              branch: $branch,
+              parameters: {
+                kernel_repo: $kernel_repo,
+                kernel_branch: $kernel_branch,
+                gki_variant: $gki_variant,
+                defconfig: $defconfig,
+                lto_mode: $lto_mode,
+                use_ccache: $use_ccache,
+                clear_ccache: $clear_ccache,
+                enable_ksu: $enable_ksu,
+                package_anykernel3: $package_anykernel3,
+                resource_class: $resource_class
+              }
+            }')"
+
+          resp_file="/tmp/circleci-response.json"
+          http_code="$(curl -sS -o "$resp_file" -w '%{http_code}' \
+            -X POST "https://circleci.com/api/v2/project/gh/${GITHUB_REPOSITORY}/pipeline" \
+            -H "Circle-Token: ${CIRCLE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload")"
+
+          cat "$resp_file"
+          echo ""
+
+          if [[ "$http_code" -lt 200 || "$http_code" -ge 300 ]]; then
+            echo "::error::Gagal memicu CircleCI pipeline (HTTP ${http_code})."
+            exit 1
+          fi
+
+          pipeline_num="$(jq -r '.number // empty' "$resp_file")"
+          pipeline_id="$(jq -r '.id // empty' "$resp_file")"
+          echo "CircleCI Pipeline berhasil dipicu! Number: #${pipeline_num} (ID: ${pipeline_id})"
+          echo "Pantau di: https://app.circleci.com/pipelines/github/${GITHUB_REPOSITORY}"

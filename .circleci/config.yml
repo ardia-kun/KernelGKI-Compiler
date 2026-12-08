@@ -1,0 +1,181 @@
+version: 2.1
+
+parameters:
+  kernel_repo:
+    type: string
+    default: ""
+    description: "URL Git repository kernel GKI 5.10 (kosong = gunakan config.env / env var)"
+  kernel_branch:
+    type: string
+    default: ""
+    description: "Branch, tag, atau SHA kernel GKI 5.10 (kosong = gunakan config.env / env var)"
+  gki_variant:
+    type: enum
+    enum: ["auto", "android12-5.10", "android13-5.10"]
+    default: "auto"
+    description: "Varian GKI 5.10 untuk menentukan toolchain AOSP Clang resmi"
+  defconfig:
+    type: string
+    default: ""
+    description: "Nama defconfig target (kosong = gki_defconfig dari config.env)"
+  lto_mode:
+    type: enum
+    enum: ["auto", "thin", "none", "full", "defconfig"]
+    default: "auto"
+    description: "Mode Clang LTO (thin disarankan untuk stabilitas RAM di CircleCI)"
+  use_ccache:
+    type: boolean
+    default: true
+    description: "Aktifkan ccache untuk menyimpan & melanjutkan progres kompilasi"
+  clear_ccache:
+    type: boolean
+    default: false
+    description: "Hapus ccache lama sebelum build dimulai (build bersih dari awal)"
+  ccache_maxsize:
+    type: string
+    default: ""
+    description: "Batas ukuran ccache (mis. 4G atau 6G; kosong = gunakan config.env)"
+  build_time_limit:
+    type: string
+    default: ""
+    description: "Batas waktu soft-timeout compile agar progres ccache sempat tersimpan (mis. 45m, 0 = nonaktif)"
+  enable_ksu:
+    type: enum
+    enum: ["auto", "none", "official", "next"]
+    default: "auto"
+    description: "Integrasi opsional KernelSU ke dalam source kernel GKI 5.10"
+  package_anykernel3:
+    type: boolean
+    default: true
+    description: "Bungkus kernel Image menjadi flashable AnyKernel3 ZIP"
+  kernel_name:
+    type: string
+    default: ""
+    description: "Nama kernel untuk branding ZIP & notifikasi (kosong = gunakan config.env)"
+  localversion:
+    type: string
+    default: ""
+    description: "Suffix CONFIG_LOCALVERSION kustom (kosong = gunakan config.env)"
+  clang_url:
+    type: string
+    default: ""
+    description: "URL custom toolchain Clang (.tar.gz/.tar.xz/.tar.zst/.git) jika tidak memakai AOSP default"
+  resource_class:
+    type: enum
+    enum: ["large", "medium+", "medium"]
+    default: "large"
+    description: "Resource class container Docker CircleCI (large = 4 vCPU / 8 GB RAM)"
+
+jobs:
+  build-gki-5-10:
+    docker:
+      - image: cimg/base:current-22.04
+    resource_class: << pipeline.parameters.resource_class >>
+    working_directory: /home/circleci/project
+    environment:
+      CCACHE_DIR: /home/circleci/.ccache
+      TOOLCHAIN_DIR: /home/circleci/toolchains/clang
+      WORK_DIR: /home/circleci/work
+      ARTIFACTS_DIR: /home/circleci/project/artifacts
+      PARAM_KERNEL_REPO: << pipeline.parameters.kernel_repo >>
+      PARAM_KERNEL_BRANCH: << pipeline.parameters.kernel_branch >>
+      PARAM_GKI_VARIANT: << pipeline.parameters.gki_variant >>
+      PARAM_DEFCONFIG: << pipeline.parameters.defconfig >>
+      PARAM_LTO_MODE: << pipeline.parameters.lto_mode >>
+      PARAM_USE_CCACHE: << pipeline.parameters.use_ccache >>
+      PARAM_CLEAR_CCACHE: << pipeline.parameters.clear_ccache >>
+      PARAM_CCACHE_MAXSIZE: << pipeline.parameters.ccache_maxsize >>
+      PARAM_BUILD_TIME_LIMIT: << pipeline.parameters.build_time_limit >>
+      PARAM_ENABLE_KSU: << pipeline.parameters.enable_ksu >>
+      PARAM_PACKAGE_ANYKERNEL3: << pipeline.parameters.package_anykernel3 >>
+      PARAM_KERNEL_NAME: << pipeline.parameters.kernel_name >>
+      PARAM_LOCALVERSION: << pipeline.parameters.localversion >>
+      PARAM_CLANG_URL: << pipeline.parameters.clang_url >>
+      PARAM_RESOURCE_CLASS: << pipeline.parameters.resource_class >>
+    steps:
+      - checkout
+
+      - run:
+          name: Resolve Configuration & Prepare Cache Keys
+          command: |
+            chmod +x scripts/*.sh
+            ./scripts/common.sh --init-ci
+
+      - restore_cache:
+          name: Restore AOSP Clang Toolchain Cache
+          keys:
+            - toolchain-v1-{{ checksum "/tmp/.toolchain-key" }}
+
+      - when:
+          condition:
+            and:
+              - << pipeline.parameters.use_ccache >>
+              - not: << pipeline.parameters.clear_ccache >>
+          steps:
+            - restore_cache:
+                name: Restore ccache Progress Cache
+                keys:
+                  - ccache-v1-{{ checksum "/tmp/.ccache-scope" }}-{{ .Branch }}-
+                  - ccache-v1-{{ checksum "/tmp/.ccache-scope" }}-
+                  - ccache-v1-
+
+      - run:
+          name: Install Kernel Build Dependencies
+          command: ./scripts/setup_env.sh
+
+      - run:
+          name: Setup AOSP Clang Toolchain (GKI 5.10)
+          command: ./scripts/setup_toolchain.sh
+
+      - save_cache:
+          name: Save AOSP Clang Toolchain Cache
+          key: toolchain-v1-{{ checksum "/tmp/.toolchain-key" }}
+          paths:
+            - /home/circleci/toolchains/clang
+
+      - when:
+          condition: << pipeline.parameters.use_ccache >>
+          steps:
+            - run:
+                name: Initialize ccache & Snapshot Baseline
+                command: ./scripts/setup_ccache.sh init
+
+      - run:
+          name: Compile Android GKI 5.10 Kernel
+          no_output_timeout: 30m
+          command: ./scripts/build_gki_5.10.sh
+
+      - when:
+          condition: << pipeline.parameters.package_anykernel3 >>
+          steps:
+            - run:
+                name: Package AnyKernel3 Flashable ZIP
+                command: ./scripts/package_anykernel.sh
+
+      - when:
+          condition: << pipeline.parameters.use_ccache >>
+          steps:
+            - run:
+                name: Checkpoint ccache Progress & Stats
+                when: always
+                command: ./scripts/setup_ccache.sh checkpoint
+            - save_cache:
+                name: Save ccache Progress Cache
+                when: always
+                key: ccache-v1-{{ checksum "/tmp/.ccache-scope" }}-{{ .Branch }}-{{ checksum "/tmp/.ccache-progress-rev" }}
+                paths:
+                  - /home/circleci/.ccache
+
+      - run:
+          name: Send Telegram Notification (Optional)
+          when: always
+          command: ./scripts/notify_telegram.sh
+
+      - store_artifacts:
+          path: /home/circleci/project/artifacts
+          destination: gki-5.10-artifacts
+
+workflows:
+  compile-gki-5-10:
+    jobs:
+      - build-gki-5-10

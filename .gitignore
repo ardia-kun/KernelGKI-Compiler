@@ -1,0 +1,33 @@
+# Build & workspace directories
+/work/
+/out/
+/artifacts/
+/toolchains/
+/.ccache/
+/AnyKernel3/
+/common/
+/kernel/
+
+# Build outputs & logs
+*.img
+*.zip
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.log
+*.sha256
+Image*
+build.log
+ccache-stats.txt
+SHA256SUMS.txt
+
+# Temporary markers & environment files
+.scmversion
+.config
+.config.old
+/tmp/
+
+# OS / Editor files
+.DS_Store
+*.swp
+*~
