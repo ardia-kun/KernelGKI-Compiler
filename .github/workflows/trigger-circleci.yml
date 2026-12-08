@@ -89,8 +89,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Validate CircleCI Token
+        env:
+          CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
         run: |
-          if [[ -z "${{ secrets.CIRCLE_TOKEN }}" ]]; then
+          if [[ -z "${CIRCLE_TOKEN:-}" ]]; then
             echo "::error::Secret CIRCLE_TOKEN belum ditambahkan di Settings -> Secrets and variables -> Actions."
             exit 1
           fi

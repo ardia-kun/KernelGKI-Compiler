@@ -81,22 +81,22 @@ jobs:
       TOOLCHAIN_DIR: /home/circleci/toolchains/clang
       WORK_DIR: /home/circleci/work
       ARTIFACTS_DIR: /home/circleci/project/artifacts
-      PARAM_KERNEL_PROFILE: << pipeline.parameters.kernel_profile >>
-      PARAM_KERNEL_REPO: << pipeline.parameters.kernel_repo >>
-      PARAM_KERNEL_BRANCH: << pipeline.parameters.kernel_branch >>
-      PARAM_GKI_VARIANT: << pipeline.parameters.gki_variant >>
-      PARAM_DEFCONFIG: << pipeline.parameters.defconfig >>
-      PARAM_LTO_MODE: << pipeline.parameters.lto_mode >>
-      PARAM_USE_CCACHE: << pipeline.parameters.use_ccache >>
-      PARAM_CLEAR_CCACHE: << pipeline.parameters.clear_ccache >>
-      PARAM_CCACHE_MAXSIZE: << pipeline.parameters.ccache_maxsize >>
-      PARAM_BUILD_TIME_LIMIT: << pipeline.parameters.build_time_limit >>
-      PARAM_ENABLE_KSU: << pipeline.parameters.enable_ksu >>
-      PARAM_PACKAGE_ANYKERNEL3: << pipeline.parameters.package_anykernel3 >>
-      PARAM_KERNEL_NAME: << pipeline.parameters.kernel_name >>
-      PARAM_LOCALVERSION: << pipeline.parameters.localversion >>
-      PARAM_CLANG_URL: << pipeline.parameters.clang_url >>
-      PARAM_RESOURCE_CLASS: << pipeline.parameters.resource_class >>
+      PARAM_KERNEL_PROFILE: "<< pipeline.parameters.kernel_profile >>"
+      PARAM_KERNEL_REPO: "<< pipeline.parameters.kernel_repo >>"
+      PARAM_KERNEL_BRANCH: "<< pipeline.parameters.kernel_branch >>"
+      PARAM_GKI_VARIANT: "<< pipeline.parameters.gki_variant >>"
+      PARAM_DEFCONFIG: "<< pipeline.parameters.defconfig >>"
+      PARAM_LTO_MODE: "<< pipeline.parameters.lto_mode >>"
+      PARAM_USE_CCACHE: "<< pipeline.parameters.use_ccache >>"
+      PARAM_CLEAR_CCACHE: "<< pipeline.parameters.clear_ccache >>"
+      PARAM_CCACHE_MAXSIZE: "<< pipeline.parameters.ccache_maxsize >>"
+      PARAM_BUILD_TIME_LIMIT: "<< pipeline.parameters.build_time_limit >>"
+      PARAM_ENABLE_KSU: "<< pipeline.parameters.enable_ksu >>"
+      PARAM_PACKAGE_ANYKERNEL3: "<< pipeline.parameters.package_anykernel3 >>"
+      PARAM_KERNEL_NAME: "<< pipeline.parameters.kernel_name >>"
+      PARAM_LOCALVERSION: "<< pipeline.parameters.localversion >>"
+      PARAM_CLANG_URL: "<< pipeline.parameters.clang_url >>"
+      PARAM_RESOURCE_CLASS: "<< pipeline.parameters.resource_class >>"
     steps:
       - checkout
 

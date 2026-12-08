@@ -94,9 +94,6 @@ jobs:
     name: Compile Android GKI 5.10
     runs-on: ubuntu-22.04
     env:
-      CCACHE_DIR: ${{ runner.temp }}/gki-ccache
-      TOOLCHAIN_DIR: ${{ runner.temp }}/gki-clang
-      WORK_DIR: ${{ runner.temp }}/gki-work
       ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
       PARAM_KERNEL_PROFILE: ${{ inputs.kernel_profile }}
       PARAM_KERNEL_REPO: ${{ inputs.kernel_repo }}
@@ -122,6 +119,14 @@ jobs:
       - name: Resolve Config & Prepare Cache Keys
         id: meta
         run: |
+          export CCACHE_DIR="${RUNNER_TEMP}/gki-ccache"
+          export TOOLCHAIN_DIR="${RUNNER_TEMP}/gki-clang"
+          export WORK_DIR="${RUNNER_TEMP}/gki-work"
+          {
+            echo "CCACHE_DIR=${CCACHE_DIR}"
+            echo "TOOLCHAIN_DIR=${TOOLCHAIN_DIR}"
+            echo "WORK_DIR=${WORK_DIR}"
+          } >> "$GITHUB_ENV"
           chmod +x scripts/*.sh
           ./scripts/common.sh --init-ci
           echo "toolchain_key=$(sha256sum /tmp/.toolchain-key | awk '{print $1}')" >> "$GITHUB_OUTPUT"
@@ -130,14 +135,14 @@ jobs:
       - name: Restore Toolchain Cache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/gki-clang
+          path: ${{ env.TOOLCHAIN_DIR }}
           key: gki-5.10-toolchain-${{ runner.os }}-${{ steps.meta.outputs.toolchain_key }}
 
       - name: Restore ccache Progress Cache
         if: inputs.use_ccache && !inputs.clear_ccache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/gki-ccache
+          path: ${{ env.CCACHE_DIR }}
           key: gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-${{ github.ref_name }}-
           restore-keys: |
             gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-
@@ -171,7 +176,7 @@ jobs:
         if: always() && inputs.use_ccache && steps.ccache_ckpt.outputs.rev != 'initial'
         uses: actions/cache/save@v4
         with:
-          path: ${{ runner.temp }}/gki-ccache
+          path: ${{ env.CCACHE_DIR }}
           key: gki-5.10-ccache-${{ steps.meta.outputs.ccache_scope }}-${{ github.ref_name }}-${{ steps.ccache_ckpt.outputs.rev }}
 
       - name: Notify Telegram (Optional)

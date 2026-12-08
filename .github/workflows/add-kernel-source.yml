@@ -136,7 +136,7 @@ jobs:
           PROFILE_NAME: ${{ steps.manage.outputs.profile_name }}
           TRIGGER_CIRCLECI: ${{ inputs.trigger_circleci }}
           SET_AS_DEFAULT: ${{ inputs.set_as_default }}
-          HAS_CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN != '' }}
+          CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
         run: |
           if [[ -z "$(git status --porcelain config.env sources/)" ]]; then
             echo "Tidak ada perubahan pada config.env atau sources/. Melewati commit."
@@ -146,7 +146,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if [[ "$TRIGGER_CIRCLECI" == "true" && "$ACTION_NAME" != "remove" && "$HAS_CIRCLE_TOKEN" != "true" ]]; then
+          if [[ "$TRIGGER_CIRCLECI" == "true" && "$ACTION_NAME" != "remove" && -z "${CIRCLE_TOKEN:-}" ]]; then
             if [[ "$SET_AS_DEFAULT" != "true" ]]; then
               echo "::warning::CIRCLE_TOKEN belum diset dan set_as_default=false; CircleCI push webhook akan membuild profil default pada config.env."
             fi
@@ -160,11 +160,16 @@ jobs:
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Trigger CircleCI Pipeline via API v2
-        if: inputs.trigger_circleci && inputs.action != 'list' && inputs.action != 'remove' && secrets.CIRCLE_TOKEN != ''
+        if: inputs.trigger_circleci && inputs.action != 'list' && inputs.action != 'remove'
         env:
           CIRCLE_TOKEN: ${{ secrets.CIRCLE_TOKEN }}
           PROFILE_NAME: ${{ steps.manage.outputs.profile_name }}
         run: |
+          if [[ -z "${CIRCLE_TOKEN:-}" ]]; then
+            echo "Secret CIRCLE_TOKEN belum diset; trigger CircleCI ditangani melalui push commit tanpa [skip ci]."
+            exit 0
+          fi
+
           payload="$(jq -n \
             --arg branch "$GITHUB_REF_NAME" \
             --arg kernel_profile "$PROFILE_NAME" \
