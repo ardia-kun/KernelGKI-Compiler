@@ -69,6 +69,10 @@ parameters:
     enum: ["large", "medium+", "medium"]
     default: "large"
     description: "Resource class container Docker CircleCI (large = 4 vCPU / 8 GB RAM)"
+  upload_raw_images:
+    type: boolean
+    default: false
+    description: "Ikut simpan Image/Image.gz/Image.lz4 mentah di Artifacts (jauh lebih besar)"
   telegram_test:
     type: boolean
     default: false
@@ -183,6 +187,14 @@ jobs:
           name: Send Telegram Notification (Optional)
           when: always
           command: ./scripts/notify_telegram.sh
+
+      - unless:
+          condition: << pipeline.parameters.upload_raw_images >>
+          steps:
+            - run:
+                name: Prune Raw Kernel Images
+                when: always
+                command: ./scripts/prune_artifacts.sh
 
       - store_artifacts:
           path: /home/circleci/project/artifacts

@@ -192,6 +192,7 @@ Prioritas konfigurasi dari tertinggi ke terendah:
 | `localversion` | `string` | `""` | Suffix `CONFIG_LOCALVERSION` (default `-gki-custom`) |
 | `clang_url` | `string` | `""` | URL toolchain Clang kustom (`.tar.gz`, `.tar.xz`, `.tar.zst`, atau `.git`) |
 | `resource_class` | `enum` | `large` | Resource container Docker CircleCI (`large`, `medium+`, `medium`) |
+| `upload_raw_images` | `boolean` | `false` | Ikut simpan `Image`/`Image.gz`/`Image.lz4` mentah di Artifacts (default: hanya ZIP AnyKernel3 + file pendukung) |
 | `telegram_test` | `boolean` | `false` | Hanya kirim pesan tes Telegram tanpa build |
 
 ### Konfigurasi Tambahan (`config.env` & Opsional)

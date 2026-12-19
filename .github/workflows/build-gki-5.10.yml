@@ -73,6 +73,11 @@ on:
         required: false
         default: true
         type: boolean
+      upload_raw_images:
+        description: "Ikut upload Image/Image.gz/Image.lz4 mentah (artifact jadi jauh lebih besar)"
+        required: false
+        default: false
+        type: boolean
       kernel_name:
         description: "Nama kernel untuk AnyKernel3 & notifikasi"
         required: false
@@ -150,6 +155,11 @@ on:
         description: "Bungkus hasil ke AnyKernel3 ZIP"
         required: false
         default: true
+        type: boolean
+      upload_raw_images:
+        description: "Ikut upload Image/Image.gz/Image.lz4 mentah (artifact jadi jauh lebih besar)"
+        required: false
+        default: false
         type: boolean
       kernel_name:
         description: "Nama kernel untuk AnyKernel3 & notifikasi"
@@ -299,6 +309,10 @@ jobs:
               ls -lh "${ARTIFACTS_DIR}"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prune Raw Kernel Images
+        if: always() && !inputs.upload_raw_images
+        run: ./scripts/prune_artifacts.sh
 
       - name: Upload Build Artifacts
         if: always()
