@@ -74,9 +74,22 @@ PATCH_VBMETA_FLAG=auto;
 # import functions/variables and setup patching - see for reference (DO NOT REMOVE)
 . tools/ak3-core.sh;
 
-# boot install: hanya kernel yang diganti, ramdisk tidak dibongkar/di-repack
+# Sama seperti installer InverseCrown (MillenniumTeam) yang terbukti boot:
+# hanya untuk kernel GKI 5.10, ganti kernel saja.
+kernel_version=\$(cat /proc/version | awk -F '-' '{print \$1}' | awk '{print \$3}');
+case \$kernel_version in
+  5.10*) ;;
+  *) abort "  -> Kernel saat ini \$kernel_version, bukan GKI 5.10. Abort.";;
+esac;
+
+# boot install
 split_boot;
-flash_boot;
+if [ -f "\$SPLITIMG/ramdisk.cpio" ]; then
+  unpack_ramdisk;
+  write_boot;
+else
+  flash_boot;
+fi;
 ## end boot install
 AK3EOF
   [[ -f "${ANYKERNEL_DIR}/tools/ak3-core.sh" ]] || die "tools/ak3-core.sh tidak ditemukan di AnyKernel3 (${ANYKERNEL3_REPO})."
