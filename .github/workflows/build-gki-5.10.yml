@@ -191,6 +191,7 @@ jobs:
       PARAM_CLANG_URL: ${{ inputs.clang_url }}
       TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
       TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+      TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
 
     steps:
       - name: Checkout Repository
@@ -218,6 +219,9 @@ jobs:
           ./scripts/common.sh --init-ci
           echo "toolchain_key=$(sha256sum /tmp/.toolchain-key | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "ccache_scope=$(sha256sum /tmp/.ccache-scope | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Telegram - Build Started (Optional)
+        run: ./scripts/notify_telegram.sh start
 
       - name: Restore Toolchain Cache
         uses: actions/cache@v4

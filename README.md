@@ -72,6 +72,7 @@ Buka **Project Settings** → **Environment Variables** di CircleCI jika Anda in
 | `DEFCONFIG` | Opsional | Override default defconfig (default: `gki_defconfig`) |
 | `TG_BOT_TOKEN` | Opsional | Token bot Telegram dari `@BotFather` untuk menerima notifikasi & hasil ZIP |
 | `TG_CHAT_ID` | Opsional | ID chat/grup/channel Telegram tujuan notifikasi |
+| `TG_TOPIC_ID` | Opsional | ID topik (`message_thread_id`) jika grup memakai fitur Topics |
 
 > [!TIP]
 > Jika Anda menggunakan integrasi **CircleCI GitHub App** terbaru dan ingin memicu CircleCI lewat GitHub Actions ([`.github/workflows/trigger-circleci.yml`](.github/workflows/trigger-circleci.yml)), buat *Personal API Token* di **CircleCI User Settings → Personal API Tokens**, lalu simpan sebagai GitHub Secret bernama `CIRCLE_TOKEN` di `Settings → Secrets and variables → Actions`.
@@ -90,6 +91,24 @@ Anda bisa menjalankan compile dengan 3 cara:
    - Jalankan workflow **Trigger CircleCI GKI 5.10 Pipeline** untuk memicu CircleCI dari GitHub UI, atau jalankan **Build Android GKI 5.10 Kernel** jika ingin build langsung di runner GitHub Actions.
 
 ---
+
+## Setup Notifikasi Telegram
+
+Bot akan mengirim pesan saat build **dimulai**, lalu hasilnya: ✅ sukses + file ZIP AnyKernel3 (dengan SHA256), ⏸️ checkpoint ccache, atau ❌ gagal + potongan log error.
+
+1. **Buat bot**: chat [@BotFather](https://t.me/BotFather) → `/newbot` → simpan token yang diberikan (`TG_BOT_TOKEN`).
+2. **Siapkan chat tujuan**:
+   - Chat pribadi: kirim `/start` ke bot Anda dulu.
+   - Grup/channel: tambahkan bot ke grup/channel (untuk channel, jadikan admin).
+3. **Ambil chat ID** (`TG_CHAT_ID`): kirim satu pesan ke bot/grup, lalu buka `https://api.telegram.org/bot<TOKEN>/getUpdates` dan salin nilai `"chat":{"id":...}`. ID grup/channel diawali `-100`.
+4. **Simpan sebagai secret** (jangan ditulis di repo):
+   - CircleCI: **Project Settings → Environment Variables** → `TG_BOT_TOKEN`, `TG_CHAT_ID` (opsional `TG_TOPIC_ID`).
+   - GitHub Actions: **Settings → Secrets and variables → Actions** → secret dengan nama yang sama.
+5. **Tes tanpa build**:
+   - GitHub Actions: jalankan workflow **Test Telegram Notification** di tab Actions.
+   - CircleCI: **Trigger Pipeline** dengan parameter `telegram_test` = `true`.
+
+Jika gagal, log CI menampilkan alasan dari Telegram (mis. `chat not found` → belum `/start` ke bot atau chat ID salah; `Unauthorized` → token salah). Kegagalan kirim notifikasi tidak pernah menggagalkan build.
 
 ## Menambah & Mengelola Source Kernel lewat Menu Actions (`Add / Manage Kernel Source`)
 
@@ -173,6 +192,7 @@ Prioritas konfigurasi dari tertinggi ke terendah:
 | `localversion` | `string` | `""` | Suffix `CONFIG_LOCALVERSION` (default `-gki-custom`) |
 | `clang_url` | `string` | `""` | URL toolchain Clang kustom (`.tar.gz`, `.tar.xz`, `.tar.zst`, atau `.git`) |
 | `resource_class` | `enum` | `large` | Resource container Docker CircleCI (`large`, `medium+`, `medium`) |
+| `telegram_test` | `boolean` | `false` | Hanya kirim pesan tes Telegram tanpa build |
 
 ### Konfigurasi Tambahan (`config.env` & Opsional)
 

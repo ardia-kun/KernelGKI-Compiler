@@ -69,6 +69,10 @@ parameters:
     enum: ["large", "medium+", "medium"]
     default: "large"
     description: "Resource class container Docker CircleCI (large = 4 vCPU / 8 GB RAM)"
+  telegram_test:
+    type: boolean
+    default: false
+    description: "Hanya kirim pesan tes Telegram (tanpa build) untuk mengecek TG_BOT_TOKEN & TG_CHAT_ID"
 
 jobs:
   build-gki-5-10:
@@ -105,6 +109,10 @@ jobs:
           command: |
             chmod +x scripts/*.sh
             ./scripts/common.sh --init-ci
+
+      - run:
+          name: Telegram - Build Started (Optional)
+          command: ./scripts/notify_telegram.sh start
 
       - restore_cache:
           name: Restore AOSP Clang Toolchain Cache
@@ -180,7 +188,25 @@ jobs:
           path: /home/circleci/project/artifacts
           destination: gki-5.10-artifacts
 
+  telegram-test:
+    docker:
+      - image: cimg/base:current-22.04
+    resource_class: small
+    steps:
+      - checkout
+      - run:
+          name: Kirim Pesan Tes Telegram
+          command: |
+            chmod +x scripts/*.sh
+            ./scripts/notify_telegram.sh test
+
 workflows:
   compile-gki-5-10:
+    when:
+      not: << pipeline.parameters.telegram_test >>
     jobs:
       - build-gki-5-10
+  telegram-test:
+    when: << pipeline.parameters.telegram_test >>
+    jobs:
+      - telegram-test

@@ -1,0 +1,23 @@
+name: Test Telegram Notification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  telegram-test:
+    runs-on: ubuntu-latest
+    env:
+      TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+      TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+      TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Kirim Pesan Tes Telegram
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/notify_telegram.sh test
