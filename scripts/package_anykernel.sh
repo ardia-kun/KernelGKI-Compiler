@@ -38,10 +38,19 @@ if [[ "${ANYKERNEL3_AUTO_PATCH}" == "true" && -f "${ANYKERNEL_DIR}/anykernel.sh"
   sed -i -E "s|^kernel\.string=.*|kernel.string=${KERNEL_NAME} GKI 5.10|g" "${ANYKERNEL_DIR}/anykernel.sh"
   sed -i -E "s|^do\.devicecheck=.*|do.devicecheck=0|g" "${ANYKERNEL_DIR}/anykernel.sh"
   sed -i -E "s|^device\.name[0-9]+=.*||g" "${ANYKERNEL_DIR}/anykernel.sh"
-  sed -i -E "s|^block=.*|block=auto;|g" "${ANYKERNEL_DIR}/anykernel.sh"
-  sed -i -E "s|^is_slot_device=.*|is_slot_device=auto;|g" "${ANYKERNEL_DIR}/anykernel.sh"
+  # AnyKernel3 terbaru memakai BLOCK=/IS_SLOT_DEVICE= (huruf besar), versi lama
+  # block=/is_slot_device=. Patch keduanya. Pakai "boot" (bukan "auto"): auto
+  # memilih init_boot lebih dulu, padahal kernel GKI selalu berada di boot.
+  sed -i -E "s|^(BLOCK\|block)=.*|\1=boot;|g" "${ANYKERNEL_DIR}/anykernel.sh"
+  sed -i -E "s|^(IS_SLOT_DEVICE\|is_slot_device)=.*|\1=auto;|g" "${ANYKERNEL_DIR}/anykernel.sh"
   # Untuk GKI 5.10, biarkan ramdisk untouched jika hanya mengganti Image kernel
   sed -i -E "s|^do\.cleanup=.*|do.cleanup=1|g" "${ANYKERNEL_DIR}/anykernel.sh"
+
+  # Pastikan patch benar-benar kena; jangan sampai path contoh omap ikut terbawa.
+  if ! grep -qE "^(BLOCK|block)=boot;" "${ANYKERNEL_DIR}/anykernel.sh" || \
+     ! grep -qE "^(IS_SLOT_DEVICE|is_slot_device)=auto;" "${ANYKERNEL_DIR}/anykernel.sh"; then
+    die "Gagal menyesuaikan BLOCK/IS_SLOT_DEVICE di anykernel.sh (format AnyKernel3 berubah?)."
+  fi
 fi
 
 cp -f "${KERNEL_IMAGE}" "${ANYKERNEL_DIR}/$(basename "${KERNEL_IMAGE}")"
