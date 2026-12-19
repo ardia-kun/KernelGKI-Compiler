@@ -74,6 +74,8 @@ tg_call() {
         log_warn "Cek TG_CHAT_ID, dan pastikan sudah /start ke bot (atau bot sudah masuk grup/channel)." ;;
       *"Unauthorized"*)
         log_warn "TG_BOT_TOKEN salah atau sudah di-revoke. Ambil token baru dari @BotFather." ;;
+      *"can't send messages to the bot"*)
+        log_warn "TG_CHAT_ID berisi ID bot. Isi dengan ID akun/grup Anda (cek lewat @userinfobot), bukan angka di depan token." ;;
       *"message thread not found"*)
         log_warn "TG_TOPIC_ID tidak ditemukan di grup ini." ;;
     esac
