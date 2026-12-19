@@ -104,7 +104,7 @@ jobs:
           SHORT: ${{ needs.check.outputs.short }}
           PREV_SHA: ${{ needs.check.outputs.prev_sha }}
           KERNEL_REPO: ${{ needs.check.outputs.kernel_repo }}
-          KERNEL_BRANCH: ${{ needs.check.outputs.kernel_branch }}
+          SRC_BRANCH: ${{ needs.check.outputs.kernel_branch }}
           KSU: ${{ inputs.enable_ksu || 'official' }}
         run: |
           set -euo pipefail
@@ -120,7 +120,7 @@ jobs:
           {
             echo "## ${KERNEL_RELEASE}"
             echo
-            echo "- Source: [${slug}@${KERNEL_BRANCH}](https://github.com/${slug}/tree/${SHA})"
+            echo "- Source: [${slug}@${SRC_BRANCH}](https://github.com/${slug}/tree/${SHA}) (\`${SHORT}\`)"
             echo "- KernelSU: ${KSU}"
             echo "- ZIP: \`${ANYKERNEL_ZIP}\`"
             echo "- SHA256: \`$(sha256sum "${ANYKERNEL_ZIP}" | awk '{print $1}')\`"
