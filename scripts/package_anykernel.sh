@@ -104,7 +104,9 @@ if [[ -f "${ARTIFACTS_DIR}/build-status.env" ]]; then
 fi
 
 TIMESTAMP="$(date -u +%Y%m%d-%H%M)"
-SAFE_NAME="$(printf '%s' "${KERNEL_NAME}-${KERNEL_RELEASE}" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
+# Hindari nama ganda: KERNEL_RELEASE biasanya sudah memuat KERNEL_NAME (dari LOCALVERSION)
+RELEASE_SHORT="${KERNEL_RELEASE/-${KERNEL_NAME}/}"
+SAFE_NAME="$(printf '%s' "${KERNEL_NAME}-${RELEASE_SHORT}" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//;s/-$//')"
 ZIP_NAME="${SAFE_NAME}-${TIMESTAMP}.zip"
 ZIP_PATH="${ARTIFACTS_DIR}/${ZIP_NAME}"
 

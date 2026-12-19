@@ -216,6 +216,10 @@ MAKE_ARGS=(
   "HOSTCXX=${HOSTCXX_BIN}"
   "KCFLAGS=-D__ANDROID_COMMON_KERNEL__"
   "DEPMOD=depmod"
+  # LOCALVERSION diekspor sebagai environment variable oleh common.sh. Tanpa
+  # baris ini Kbuild ikut menempelkannya setelah CONFIG_LOCALVERSION, sehingga
+  # nama kernel dobel (mis. 5.10.275-aosp-5.10-aosp-5.10).
+  "LOCALVERSION="
 )
 
 if command -v dtc >/dev/null 2>&1; then

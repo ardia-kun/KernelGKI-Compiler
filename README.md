@@ -132,7 +132,7 @@ Agar workflow dapat menyimpan perubahan profil (`sources/*.env` dan `config.env`
    - **`list`**: Menampilkan tabel seluruh profil source yang tersimpan pada log & ringkasan Actions.
    - **`remove`**: Menghapus profil tertentu dari [`sources/`](sources/).
 3. **Compile Langsung di GitHub Actions**:
-   - Anda juga dapat menjalankan kompilasi kapan saja lewat tab **Actions → Build Android GKI 5.10 Kernel → Run workflow** (opsional pilih `kernel_profile`, mis. `aosp-5.10`).
+   - Anda juga dapat menjalankan kompilasi kapan saja lewat tab **Actions → Build Android GKI 5.10 Kernel → Run workflow** (opsional pilih `kernel_profile`; default `mizuno-oplus`).
    - Runner otomatis membersihkan paket bawaan yang tidak terpakai untuk memberi ruang disk ekstra, menyimpan progres `ccache` antar run, serta mengunggah `Image`, `Image.lz4`, `Image.gz`, `.config`, dan ZIP AnyKernel3 ke tab **Artifacts** pada halaman run tersebut.
 4. Saat menjalankan build di CircleCI (**Trigger Pipeline**) atau **Trigger CircleCI GKI 5.10 Pipeline**, Anda juga dapat langsung mengisi parameter **`kernel_profile`** (misalnya `aosp-5.10` atau `aosp-android13-5.10`) tanpa harus mengubah [`config.env`](config.env).
 
