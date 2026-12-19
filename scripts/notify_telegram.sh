@@ -6,6 +6,7 @@
 #   ./scripts/notify_telegram.sh          Hasil build (+ upload ZIP / log error)
 #   ./scripts/notify_telegram.sh start    Pemberitahuan build dimulai
 #   ./scripts/notify_telegram.sh test     Pesan tes untuk mengecek token & chat ID
+#   ./scripts/notify_telegram.sh release <url> <tag>   Pemberitahuan GitHub Release baru
 #
 # Variabel (set sebagai secret / environment variable di CI):
 #   TG_BOT_TOKEN   Wajib. Token bot dari @BotFather
@@ -130,6 +131,18 @@ $(source_line)$(ci_link)"
     exit 1
   fi
   log_info "Tes Telegram berhasil dikirim."
+  exit 0
+fi
+
+# ------------------------------------------------------------------------------
+# Mode: release <url> <tag>
+# ------------------------------------------------------------------------------
+if [[ "${MODE}" == "release" ]]; then
+  REL_URL="${2:-}"
+  REL_TAG="${3:-}"
+  [[ -n "${REL_URL}" ]] || exit 0
+  send_message "📦 <b>Rilis baru:</b> <code>$(html_escape "${KERNEL_NAME}")</code> <code>$(html_escape "${REL_TAG}")</code>
+<a href="$(html_escape "${REL_URL}")">Buka GitHub Release</a>$(ci_link)"
   exit 0
 fi
 

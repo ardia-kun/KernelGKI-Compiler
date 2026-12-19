@@ -92,6 +92,14 @@ Anda bisa menjalankan compile dengan 3 cara:
 
 ---
 
+## Auto Build & GitHub Release
+
+Workflow **Auto Build & Release** (`.github/workflows/auto-release.yml`) mengecek branch kernel default (`KERNEL_REPO`/`KERNEL_BRANCH` di `config.env`) **tiap 6 jam**. Kalau ada commit baru, kernel di-build di commit itu lalu diterbitkan sebagai **GitHub Release** berisi ZIP AnyKernel3, `SHA256SUMS.txt`, dan changelog (daftar commit sejak rilis sebelumnya). Notifikasi Telegram ikut terkirim bila secret Telegram sudah diset.
+
+- Jalankan manual: tab Actions → **Auto Build & Release** → Run workflow (centang `force` untuk build ulang commit yang sama).
+- KernelSU default: `official` (bisa diganti lewat input `enable_ksu`).
+- Rilis memakai `GITHUB_TOKEN` bawaan, tidak perlu secret tambahan.
+
 ## Setup Notifikasi Telegram
 
 Bot akan mengirim pesan saat build **dimulai**, lalu hasilnya: ✅ sukses + file ZIP AnyKernel3 (dengan SHA256), ⏸️ checkpoint ccache, atau ❌ gagal + potongan log error.

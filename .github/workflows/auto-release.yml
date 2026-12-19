@@ -1,0 +1,157 @@
+name: Auto Build & Release
+
+# Cek commit baru di branch kernel default (config.env: KERNEL_REPO/KERNEL_BRANCH).
+# Kalau ada, kernel di-build di commit itu lalu diterbitkan sebagai GitHub Release
+# berisi ZIP AnyKernel3, SHA256SUMS dan changelog.
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # tiap 6 jam
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build & rilis walau tidak ada commit baru"
+        required: false
+        default: false
+        type: boolean
+      enable_ksu:
+        description: "KernelSU: official | next | none"
+        required: false
+        default: "official"
+        type: string
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    name: Cek commit kernel baru
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      sha: ${{ steps.check.outputs.sha }}
+      short: ${{ steps.check.outputs.short }}
+      prev_sha: ${{ steps.check.outputs.prev_sha }}
+      kernel_repo: ${{ steps.check.outputs.kernel_repo }}
+      kernel_branch: ${{ steps.check.outputs.kernel_branch }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bandingkan dengan rilis terakhir
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source config.env
+          sha="$(git ls-remote "${KERNEL_REPO}" "refs/heads/${KERNEL_BRANCH}" | awk '{print $1}')"
+          [[ -n "${sha}" ]] || { echo "::error::Branch ${KERNEL_BRANCH} tidak ditemukan di ${KERNEL_REPO}"; exit 1; }
+          short="${sha:0:9}"
+
+          # SHA kernel rilis terakhir disimpan di baris "Kernel commit:" pada catatan rilis.
+          prev_sha="$(gh release view --json body --jq .body 2>/dev/null | sed -n 's/^Kernel commit: *`\{0,1\}\([0-9a-f]\{40\}\).*/\1/p' | head -n1 || true)"
+
+          build=false
+          if [[ "${FORCE}" == "true" || "${sha}" != "${prev_sha}" ]]; then
+            build=true
+          fi
+          echo "Kernel ${KERNEL_REPO}@${KERNEL_BRANCH}: ${sha} (rilis terakhir: ${prev_sha:-belum ada}) -> build=${build}"
+          {
+            echo "build=${build}"
+            echo "sha=${sha}"
+            echo "short=${short}"
+            echo "prev_sha=${prev_sha}"
+            echo "kernel_repo=${KERNEL_REPO}"
+            echo "kernel_branch=${KERNEL_BRANCH}"
+          } >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: Build kernel
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    uses: ./.github/workflows/build-gki-5.10.yml
+    with:
+      kernel_repo: ${{ needs.check.outputs.kernel_repo }}
+      kernel_branch: ${{ needs.check.outputs.sha }}
+      enable_ksu: ${{ inputs.enable_ksu || 'official' }}
+    secrets: inherit
+
+  release:
+    name: Terbitkan GitHub Release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ambil hasil build
+        uses: actions/download-artifact@v4
+        with:
+          pattern: gki-5.10-artifacts-*
+          path: dist
+          merge-multiple: true
+
+      - name: Buat rilis
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.check.outputs.sha }}
+          SHORT: ${{ needs.check.outputs.short }}
+          PREV_SHA: ${{ needs.check.outputs.prev_sha }}
+          KERNEL_REPO: ${{ needs.check.outputs.kernel_repo }}
+          KERNEL_BRANCH: ${{ needs.check.outputs.kernel_branch }}
+          KSU: ${{ inputs.enable_ksu || 'official' }}
+        run: |
+          set -euo pipefail
+          cd dist
+          # shellcheck disable=SC1091
+          source build-status.env
+          [[ "${BUILD_STATUS}" == "SUCCESS" && -f "${ANYKERNEL_ZIP:-}" ]] || {
+            echo "::error::Build tidak sukses (${BUILD_STATUS:-?}); rilis dibatalkan."; exit 1; }
+
+          tag="$(date -u +%Y%m%d-%H%M)-${SHORT}"
+          slug="${KERNEL_REPO#https://github.com/}"; slug="${slug%.git}"
+
+          {
+            echo "## ${KERNEL_RELEASE}"
+            echo
+            echo "- Source: [${slug}@${KERNEL_BRANCH}](https://github.com/${slug}/tree/${SHA})"
+            echo "- KernelSU: ${KSU}"
+            echo "- ZIP: \`${ANYKERNEL_ZIP}\`"
+            echo "- SHA256: \`$(sha256sum "${ANYKERNEL_ZIP}" | awk '{print $1}')\`"
+            echo
+            echo "### Changelog"
+            if [[ -n "${PREV_SHA}" && "${PREV_SHA}" != "${SHA}" ]]; then
+              gh api "repos/${slug}/compare/${PREV_SHA}...${SHA}" \
+                --jq '.commits | reverse | .[:60][] | "- " + (.commit.message | split("\n")[0]) + " (" + .sha[0:9] + ")"' \
+                2>/dev/null || echo "- (changelog tidak tersedia)"
+            else
+              echo "- Rilis pertama / build ulang commit yang sama"
+            fi
+            echo
+            echo "Flash lewat recovery atau Kernel Flasher. Backup \`boot\` dulu."
+            echo
+            echo "Kernel commit: \`${SHA}\`"
+          } > notes.md
+
+          files=("${ANYKERNEL_ZIP}")
+          [[ -f SHA256SUMS.txt ]] && files+=(SHA256SUMS.txt)
+          gh release create "${tag}" "${files[@]}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "${KERNEL_RELEASE} (${tag})" \
+            --notes-file notes.md \
+            --latest
+          echo "url=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Kabari Telegram (opsional)
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
+        run: ./scripts/notify_telegram.sh release "${{ steps.rel.outputs.url }}" "${{ steps.rel.outputs.tag }}"
