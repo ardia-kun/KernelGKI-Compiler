@@ -154,4 +154,5 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           TG_TOPIC_ID: ${{ secrets.TG_TOPIC_ID }}
+          COMMIT_REF: ${{ needs.check.outputs.sha }}
         run: ./scripts/notify_telegram.sh release "${{ steps.rel.outputs.url }}" "${{ steps.rel.outputs.tag }}"

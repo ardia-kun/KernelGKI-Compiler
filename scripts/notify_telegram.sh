@@ -12,6 +12,7 @@
 #   TG_BOT_TOKEN   Wajib. Token bot dari @BotFather
 #   TG_CHAT_ID     Wajib. ID chat/grup/channel tujuan (grup/channel diawali -100)
 #   TG_TOPIC_ID    Opsional. ID topik (message_thread_id) untuk grup dengan Topics
+#   COMMIT_REF     Opsional. Commit/branch kernel yang ditampilkan (default: KERNEL_BRANCH)
 #
 # Notifikasi bersifat opsional: tanpa TG_BOT_TOKEN / TG_CHAT_ID script keluar
 # dengan status 0, dan kegagalan kirim tidak pernah menggagalkan build
@@ -39,12 +40,9 @@ fi
 TG_API="https://api.telegram.org/bot${TG_BOT_TOKEN}"
 TG_FAILED=0
 
+# Pakai sed, bukan ${s//</&lt;}: sejak bash 5.2 tanda & di sana berarti teks yang cocok.
 html_escape() {
-  local s="${1:-}"
-  s="${s//&/&amp;}"
-  s="${s//</&lt;}"
-  s="${s//>/&gt;}"
-  printf '%s' "${s}"
+  printf '%s' "${1:-}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'
 }
 
 # Panggil Bot API dan tampilkan alasan dari Telegram jika gagal.
@@ -119,13 +117,51 @@ source_line() {
     "$(html_escape "${KERNEL_REPO##*/}")" "$(html_escape "${KERNEL_BRANCH}")"
 }
 
+# Commit terakhir source kernel: judul, hash, penulis dan deskripsi.
+# Diambil lewat git (tanpa file source), jadi tidak kena batas GitHub API.
+# Kalau gagal, notifikasi tetap dikirim tanpa blok ini.
+COMMIT_DESC_MAX=900
+commit_block() {
+  local ref="${COMMIT_REF:-${KERNEL_BRANCH}}" tmp sha author subject body hash_html
+  tmp="$(mktemp -d)" || return 0
+  if ! { git init -q "${tmp}" &&
+    GIT_TERMINAL_PROMPT=0 timeout 90 git -C "${tmp}" fetch -q --depth=1 \
+      --filter=tree:0 "${KERNEL_REPO}" "${ref}"; } >/dev/null 2>&1; then
+    log_warn "Info commit ${ref} tidak bisa diambil. Notifikasi dikirim tanpa info commit." >&2
+    rm -rf "${tmp}"
+    return 0
+  fi
+  sha="$(git -C "${tmp}" log -1 --format=%H FETCH_HEAD)"
+  author="$(git -C "${tmp}" log -1 --format=%an FETCH_HEAD)"
+  subject="$(git -C "${tmp}" log -1 --format=%s FETCH_HEAD)"
+  # Buang baris trailer (Signed-off-by, Change-Id, dst.) agar ringkas di Telegram.
+  body="$(git -C "${tmp}" log -1 --format=%b FETCH_HEAD |
+    sed -E '/^(Signed-off-by|Reviewed-by|Acked-by|Tested-by|Reported-by|Suggested-by|Co-developed-by|Co-authored-by|Cc|Change-Id|Link|Bug): /d')"
+  rm -rf "${tmp}"
+
+  hash_html="<code>${sha:0:9}</code>"
+  if [[ "${KERNEL_REPO}" == https://github.com/* ]]; then
+    hash_html="<a href=\"$(html_escape "${KERNEL_REPO%.git}/commit/${sha}")\">${sha:0:9}</a>"
+  fi
+  printf '\n\n📝 <b>Commit terakhir:</b> %s\n<b>%s</b>\n👤 %s' \
+    "${hash_html}" "$(html_escape "${subject:0:200}")" "$(html_escape "${author}")"
+  # Pesan Telegram maksimal 4096 karakter. Potong sebelum di-escape agar entitas HTML utuh.
+  if (( ${#body} > COMMIT_DESC_MAX )); then
+    # iconv membuang sisa karakter yang terpotong kalau locale bukan UTF-8.
+    body="$(printf '%s' "${body:0:COMMIT_DESC_MAX}" | iconv -c -f UTF-8 -t UTF-8 || true)…"
+  fi
+  if [[ -n "${body//[[:space:]]/}" ]]; then
+    printf '\n<blockquote expandable>%s</blockquote>' "$(html_escape "${body}")"
+  fi
+}
+
 # ------------------------------------------------------------------------------
 # Mode: test
 # ------------------------------------------------------------------------------
 if [[ "${MODE}" == "test" ]]; then
   send_message "🔔 <b>Tes notifikasi KernelGKI-Compiler</b>
 Bot sudah tersambung ke chat ini.
-$(source_line)$(ci_link)"
+$(source_line)$(ci_link)$(commit_block)"
   if [[ "${TG_FAILED}" -ne 0 ]]; then
     log_error "Tes Telegram gagal. Lihat peringatan di atas."
     exit 1
@@ -142,7 +178,7 @@ if [[ "${MODE}" == "release" ]]; then
   REL_TAG="${3:-}"
   [[ -n "${REL_URL}" ]] || exit 0
   send_message "📦 <b>Rilis baru:</b> <code>$(html_escape "${KERNEL_NAME}")</code> <code>$(html_escape "${REL_TAG}")</code>
-<a href="$(html_escape "${REL_URL}")">Buka GitHub Release</a>$(ci_link)"
+<a href=\"$(html_escape "${REL_URL}")\">Buka GitHub Release</a>$(ci_link)$(commit_block)"
   exit 0
 fi
 
@@ -152,7 +188,7 @@ fi
 if [[ "${MODE}" == "start" ]]; then
   send_message "🚀 <b>Build dimulai:</b> <code>$(html_escape "${KERNEL_NAME}")</code>
 $(source_line)
-• <b>Variant:</b> <code>$(html_escape "${GKI_VARIANT}")</code> | <b>LTO:</b> <code>$(html_escape "${LTO_MODE}")</code> | <b>KSU:</b> <code>$(html_escape "${ENABLE_KSU}")</code>$(ci_link)"
+• <b>Variant:</b> <code>$(html_escape "${GKI_VARIANT}")</code> | <b>LTO:</b> <code>$(html_escape "${LTO_MODE}")</code> | <b>KSU:</b> <code>$(html_escape "${ENABLE_KSU}")</code>$(ci_link)$(commit_block)"
   exit 0
 fi
 
@@ -215,7 +251,7 @@ if [[ -n "${CCACHE_SUMMARY}" ]]; then
 <pre>$(html_escape "${CCACHE_SUMMARY}")</pre>"
 fi
 
-MESSAGE="${MESSAGE}$(ci_link)"
+MESSAGE="${MESSAGE}$(ci_link)$(commit_block)"
 
 send_message "${MESSAGE}"
 
