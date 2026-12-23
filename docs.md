@@ -50,7 +50,7 @@ Yang **sengaja tidak** diambil: CASS & SBalance (Sultan) karena bentrok dengan s
 - Artifacts tidak lagi menyimpan `Image*` mentah bila ZIP ada (`upload_raw_images` untuk menyimpan)
 - Nama ganda `LOCALVERSION` sudah diperbaiki (`LOCALVERSION=` di argumen make)
 - **Telegram:** secret `TG_BOT_TOKEN`, `TG_CHAT_ID` (opsional `TG_TOPIC_ID`) sudah diset dan berfungsi; notifikasi start / hasil / rilis, masing-masing dengan commit terakhir source kernel dan deskripsinya; workflow **Test Telegram Notification**
-- **Auto Build & Release** (`.github/workflows/auto-release.yml`): cek `crown-main` tiap 6 jam (atau manual, opsi `force`), build commit baru, terbitkan GitHub Release berisi ZIP + `SHA256SUMS.txt` + changelog. Rilis terakhir: `20261219-1707-15764f3c7`.
+- **Auto Build & Release** (`.github/workflows/auto-release.yml`): jalan saat ada commit baru di `crown-main` lewat `trigger-build.yml` di repo kernel (secret `COMPILER_TOKEN`), atau manual dengan opsi `force`; tidak ada jadwal berkala, build commit baru, terbitkan GitHub Release berisi ZIP + `SHA256SUMS.txt` + changelog. Rilis terakhir: `20261219-1707-15764f3c7`.
 
 ## Modul KernelSU pendukung
 

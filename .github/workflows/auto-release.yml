@@ -5,8 +5,8 @@ name: Auto Build & Release
 # berisi ZIP AnyKernel3, SHA256SUMS dan changelog.
 
 on:
-  schedule:
-    - cron: "17 */6 * * *"   # tiap 6 jam
+  # Tidak terjadwal. Dijalankan oleh .github/workflows/trigger-build.yml di repo
+  # kernel setiap ada commit baru di crown-main, atau manual lewat tab Actions.
   workflow_dispatch:
     inputs:
       force:

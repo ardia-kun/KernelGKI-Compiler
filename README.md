@@ -94,8 +94,9 @@ Anda bisa menjalankan compile dengan 3 cara:
 
 ## Auto Build & GitHub Release
 
-Workflow **Auto Build & Release** (`.github/workflows/auto-release.yml`) mengecek branch kernel default (`KERNEL_REPO`/`KERNEL_BRANCH` di `config.env`) **tiap 6 jam**. Kalau ada commit baru, kernel di-build di commit itu lalu diterbitkan sebagai **GitHub Release** berisi ZIP AnyKernel3, `SHA256SUMS.txt`, dan changelog (daftar commit sejak rilis sebelumnya). Notifikasi Telegram ikut terkirim bila secret Telegram sudah diset.
+Workflow **Auto Build & Release** (`.github/workflows/auto-release.yml`) berjalan **setiap ada commit baru** di branch kernel default (`KERNEL_REPO`/`KERNEL_BRANCH` di `config.env`), tanpa jadwal berkala. Kernel di-build di commit itu lalu diterbitkan sebagai **GitHub Release** berisi ZIP AnyKernel3, `SHA256SUMS.txt`, dan changelog (daftar commit sejak rilis sebelumnya). Notifikasi Telegram ikut terkirim bila secret Telegram sudah diset.
 
+- Pemicunya `.github/workflows/trigger-build.yml` di repo kernel. Repo itu butuh secret `COMPILER_TOKEN`: fine-grained token yang hanya punya akses **Actions: Read and write** ke repo KernelGKI-Compiler.
 - Jalankan manual: tab Actions → **Auto Build & Release** → Run workflow (centang `force` untuk build ulang commit yang sama).
 - KernelSU default: `official` (bisa diganti lewat input `enable_ksu`).
 - Rilis memakai `GITHUB_TOKEN` bawaan, tidak perlu secret tambahan.
