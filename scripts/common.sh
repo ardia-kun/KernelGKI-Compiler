@@ -119,6 +119,16 @@ load_config() {
   [[ -n "${PARAM_BUILD_TIME_LIMIT:-}" ]] && BUILD_TIME_LIMIT="${PARAM_BUILD_TIME_LIMIT}"
   [[ -n "${PARAM_KERNEL_NAME:-}" ]] && KERNEL_NAME="${PARAM_KERNEL_NAME}"
   [[ -n "${PARAM_LOCALVERSION:-}" ]] && LOCALVERSION="${PARAM_LOCALVERSION}"
+
+  # Ganti kata "Oplus" dengan nama branch, supaya hasil build tiap branch
+  # langsung dikenali dari uname -r dan nama ZIP. uname -r dibatasi 64
+  # karakter, jadi nama branch yang panjang dipotong.
+  local _branch_label
+  _branch_label="$(printf '%s' "${KERNEL_BRANCH:-}" | tr -cs 'A-Za-z0-9._' '-' | cut -c1-28 | sed 's/^-*//;s/-*$//')"
+  if [[ -n "${_branch_label}" ]]; then
+    KERNEL_NAME="${KERNEL_NAME//Oplus/${_branch_label}}"
+    LOCALVERSION="${LOCALVERSION//Oplus/${_branch_label}}"
+  fi
   [[ -n "${PARAM_CLANG_URL:-}" ]] && CLANG_URL="${PARAM_CLANG_URL}"
   [[ -n "${PARAM_EXTRA_CONFIGS:-}" ]] && EXTRA_CONFIGS="${PARAM_EXTRA_CONFIGS}"
 
